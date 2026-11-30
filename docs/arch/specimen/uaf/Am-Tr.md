@@ -1,6 +1,6 @@
 # Sample Fleet System: Architecture-Traceability (Am-Tr)
 
-built on OpenDDIL 0.1.161
+built on OpenDDIL 0.1.169
 
 Every decision record against the views that cite it, generated from [`decisions/`](../../../../decisions/) and the view sources when the view is rendered. A record counts as cited by a view when its number appears in that view's text. Strategic-Roadmap-Phasing (St-Rm-P) also cites each record that the capability record lists for a capability.
 

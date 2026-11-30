@@ -1,0 +1,83 @@
+# Hold record
+
+What held on a lab, for changes the chart's readiness doc has no entry for. [capability-record.yaml](capability-record.yaml)
+cites this file the way it cites the readiness doc: an entry names an anchor line, and a capability cites one line under
+it. An entry that names `doc: HOLD-RECORD.md` is read from here.
+
+- **A hold** is a set of rows written down for a change on a lab, then read at about +6 h, +12 h and +24 h without
+  changing the lab. Its verdict is recorded only after the last read.
+- **The reads are summarised here, and were not made from here.** The raw results are private. Each section gives the
+  chart version, the time the verdict was recorded, and what the hold does not show.
+- **A miss stays a miss.** A row re-scored after its result was seen says so.
+- **A decision record is not evidence,** and this file holds no decision.
+- Sections and lines are added. A line the capability record cites is not edited without changing the citation with it.
+
+## Read-path growth fix — chart 0.1.162
+
+HELD 2026-11-17T21:50:39Z on lab B, chart 0.1.162: shape-handle tracking in the read gate, adopted across a restart.
+
+| # | Check | Read |
+|---|---|---|
+| 1 | no growth at rest, +6 to +24 h | no pod replaced, no restart, 0 handles over the age ceiling, and the shape store at 220 kB at every read |
+| 2 | a deliberate restart of the hub's gate, 2026-11-16 | 31 of 31 tracked handles adopted, then all 31 deleted when idle |
+
+What it doesn't show: no card load ran during the 24 hours, so it's growth at rest and not under readers. The hold's rows
+were written after the roll. The earlier growth roll missed one of its hold rows; that miss stands, and this roll carries
+the fix for it.
+
+## Bundle pinning — chart 0.1.163
+
+HELD 2026-11-19T01:40:38Z on lab B, chart 0.1.163: every container that loads the bundle names it by digest.
+
+| # | Check | Read |
+|---|---|---|
+| 1 | the pinned bundle at the roll | 54 of 54 bundle-loading containers on the one digest |
+| 2 | +6, +12 and +24 h | 80 of 80 pods unchanged, no restart, no read-gate state-write error |
+
+What it doesn't show: no tier was severed, and no tier was started while severed. The first attempt stopped on a row its
+prediction had wrong and was rolled back. It is not counted here.
+
+## Declared analytic units — chart 0.1.167
+
+HELD 2026-11-26T18:11:29Z on lab B, chart 0.1.167: the edge's analytics run as six declared units.
+
+| # | Check | Read |
+|---|---|---|
+| 1 | the thermal unit, on a fixture | one runaway event with every predicted field equal, carried to the region and headquarters and to no other edge |
+| 2 | the wear unit | 5,938 of 5,938 and 5,276 of 5,276 derived records at two edges carried the unit's stamp and their own edge as the tier |
+| 3 | the element roll-up unit | 306 of 306 telemetry windows at one edge were its own |
+| 4 | three hold reads, all late | 17 of 17 rows at each, about 38 h after the roll |
+
+What it doesn't show:
+- The three reads were taken within about three minutes, at about +38 h. They don't show what on-time reads would have
+  caught and later cleared.
+- The other three units (element bands, posture, trends) produced nothing to read: no band was crossed and no state
+  changed. The units that loaded and the thermal unit's configuration hash were not logged.
+- One fixture row was re-scored after its result was seen: its check counted records on a compacted topic. The stores
+  matched the prediction at all four tiers read.
+- The thermal event came from a fixture, not from an asset.
+
+## Tier reports — chart 0.1.169
+
+HELD 2026-11-28T19:29:40Z on lab B, chart 0.1.169: a closed failure record is carried up the tiers.
+
+| # | Check | Read |
+|---|---|---|
+| 1 | one closed failure record at three tiers | edge, region and headquarters stores equal column for column, 0 conflicts, and nothing at the other edge |
+| 2 | the report list through the read gate | 14 of 14 reads as predicted at the roll |
+| 3 | +24 h, on time | 8 of 8 rows, with +6 h and +12 h also 8 of 8 |
+
+What it doesn't show:
+- **A new filing missed five rows, and they stay missed.** The filing and its resolve reached the edge, the region and
+  headquarters. The edge refused the failure record because the asset had no declaration there to label it.
+- The first roll stopped on rows whose checks were wrong, and was rolled back. One +6 h row was re-scored after its
+  result was seen, for the same kind of reason.
+- No tier was severed.
+
+## Suite release v2.0.0 — chart 0.1.166
+
+RELEASED 2026-11-24T01:06:19Z as openddil-helm v2.0.0: the suite's images, retagged and not rebuilt.
+
+A release is not a hold, and nothing is cited from this section as evidence. It carries the read-path growth fix and the
+bundle pinning. It does not carry the declared analytic units (chart 0.1.167) or the tier reports (chart 0.1.168 and
+0.1.169), which merged after it.

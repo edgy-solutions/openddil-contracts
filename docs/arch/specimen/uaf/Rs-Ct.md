@@ -1,6 +1,6 @@
 # Sample Fleet System: Resources-Constraints (Rs-Ct)
 
-built on OpenDDIL 0.1.161
+built on OpenDDIL 0.1.169
 
 The rules a deployment's choice of resources has to keep. They are framework rules and hold at any depth. Which tier carries which member is the deployment's choice within them: {{slot:tier-tree}}.
 
