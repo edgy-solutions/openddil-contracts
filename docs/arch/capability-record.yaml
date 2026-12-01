@@ -51,7 +51,7 @@ labs:
   B: the second lab cluster
 
 # An entry is an anchor line that holds its date, in the readiness doc, or in `doc` when the entry names one.
-# The suite release v2.0.0 (2026-11-24) carries what hold-growth and hold-pinning held, and neither
+# The suite release v2.0.0 (2026-11-24) carries what hold-growth, hold-pinning and hold-gate held, and neither
 # hold-units nor hold-reports (HOLD-RECORD.md).
 entries:
   preflight-51:
@@ -73,6 +73,10 @@ entries:
   hold-pinning:
     doc: HOLD-RECORD.md
     anchor: "HELD 2026-11-19T01:40:38Z"
+    lab: B
+  hold-gate:
+    doc: HOLD-RECORD.md
+    anchor: "HELD 2026-11-23T04:34:30Z"
     lab: B
   hold-units:
     doc: HOLD-RECORD.md
@@ -309,9 +313,12 @@ capabilities:
       Every record leaving for an outside system is checked against the same release rule used for people
       reading on screen, with the destination standing where the person would. A record either crosses
       unchanged or is refused with a recorded reason, so an operator can tell a policy refusal from a broken
-      checker. Its decision record does not say how the gate behaves on a severed tier.
+      checker. A record crossing is measured; a refusal is not. Its decision record does not say how the gate
+      behaves on a severed tier.
     adrs: [ADR-0043 §1, ADR-0043 §7]
     built: [{template: egress.yaml, contains: egress-gate}]
+    measured:
+      - {entry: hold-gate, line: "| 1 | one filed fault through the release gate, 2026-11-22 |"}
     severed: not stated
     rows: [SV-14]
   GatedIntake:
@@ -388,6 +395,7 @@ capabilities:
     adrs: [ADR-0051 §1, ADR-0051 §6]
     built: [{template: tier-node.yaml, contains: failure-episodes}]
     measured:
+      - {entry: hold-gate, line: "| 2 | one closed failure record |"}
       - {entry: hold-reports, line: "| 1 | one closed failure record at three tiers |"}
       - {entry: hold-reports, line: "| 3 | +24 h, on time |"}
     rows: [GD-15, SV-18]

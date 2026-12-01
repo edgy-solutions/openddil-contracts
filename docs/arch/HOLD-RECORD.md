@@ -37,6 +37,26 @@ HELD 2026-11-19T01:40:38Z on lab B, chart 0.1.163: every container that loads th
 What it doesn't show: no tier was severed, and no tier was started while severed. The first attempt stopped on a row its
 prediction had wrong and was rolled back. It is not counted here.
 
+## Closed failure records and the release gate — chart 0.1.165
+
+HELD 2026-11-23T04:34:30Z on lab B, chart 0.1.165: one filed fault crossed the release gate, and one closed record was kept at its tier.
+
+| # | Check | Read |
+|---|---|---|
+| 1 | one filed fault through the release gate, 2026-11-22 | 1 of 1 admitted, delivered once to a stand-in receiver (202), 1 row added to the delivery ledger, 0 restarts |
+| 2 | one closed failure record | 1 row in the store of the edge where it closed, 0 withheld, 0 at headquarters |
+| 3 | element band rows, as stored | 11,214 rows since the roll at +24 h, 0 unlabelled |
+| 4 | +6, +12 and +24 h, on time | 12 of 12 hold rows at each, under a note written before the reads for the changes rows 1 and 2 make |
+
+What it doesn't show:
+- **The gate refused nothing.** Every record put to it here was one it admits, so a refusal with its reason was not exercised.
+- The receiver was a stand-in and answered without a case id. Nothing reached an outside system.
+- The hold's rows were written after the roll.
+- **Three checks missed, and stay missed.** The closed record was predicted at headquarters and appeared at the edge. Who
+  may read the band rows was never read through the read gate. An image check on the roll counted four workloads the
+  chart doesn't own, and was re-scored after its result was seen.
+- No tier was severed.
+
 ## Declared analytic units — chart 0.1.167
 
 HELD 2026-11-26T18:11:29Z on lab B, chart 0.1.167: the edge's analytics run as six declared units.
@@ -78,6 +98,6 @@ What it doesn't show:
 
 RELEASED 2026-11-24T01:06:19Z as openddil-helm v2.0.0: the suite's images, retagged and not rebuilt.
 
-A release is not a hold, and nothing is cited from this section as evidence. It carries the read-path growth fix and the
-bundle pinning. It does not carry the declared analytic units (chart 0.1.167) or the tier reports (chart 0.1.168 and
-0.1.169), which merged after it.
+A release is not a hold, and nothing is cited from this section as evidence. It carries the read-path growth fix, the
+bundle pinning and what held on chart 0.1.165. It does not carry the declared analytic units (chart 0.1.167) or the tier
+reports (chart 0.1.168 and 0.1.169), which merged after it.
