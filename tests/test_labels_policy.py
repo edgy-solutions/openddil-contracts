@@ -249,3 +249,29 @@ def test_garbage_data_never_escapes():
     for junk in (None, 5, "x", [], {"policy": None}, {"policy": {"dimensions": [None, 5, {"name": []}]}}):
         with pytest.raises(PolicyError):
             policy_from_data(copy.deepcopy(junk))
+
+
+def test_policy_from_data_needs_only_the_standard_library(tmp_path):
+    """A stdlib-only consumer (the demo gateway) vendors this package and
+    validates a policy it parsed as JSON. Importing policy.py and calling
+    policy_from_data must not import yaml; load_policy still does."""
+    import json
+    import subprocess
+
+    data = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
+    doc = tmp_path / "policy.json"
+    doc.write_text(json.dumps(data, default=str), encoding="utf-8")
+    lib = pathlib.Path(__file__).resolve().parents[1] / "lib" / "python"
+    code = (
+        "import json, sys\n"
+        "sys.modules['yaml'] = None\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "from openddil_labels.policy import policy_from_data\n"
+        "p = policy_from_data(json.load(open(sys.argv[2], encoding='utf-8')))\n"
+        "print(p.policy_id, len(p.declaration.dimensions))\n"
+    )
+    out = subprocess.run([sys.executable, "-c", code, str(lib), str(doc)],
+                         capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    expect = load_policy(EXAMPLE)
+    assert out.stdout.split() == [expect.policy_id, str(len(expect.declaration.dimensions))]

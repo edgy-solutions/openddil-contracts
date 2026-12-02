@@ -11,8 +11,6 @@ import re
 import sys
 from dataclasses import dataclass
 
-import yaml
-
 from .lk1 import NATION_RE
 from .lk2 import (
     DECLARATION_NOT_LK2,
@@ -300,27 +298,38 @@ def _policy_from_data(data):
     )
 
 
-class _Loader(yaml.SafeLoader):
-    pass
+_YAML = None
 
 
-_Loader.yaml_implicit_resolvers = {
-    ch: [(tag, rx) for tag, rx in rs if tag != "tag:yaml.org,2002:timestamp"]
-    for ch, rs in yaml.SafeLoader.yaml_implicit_resolvers.items()
-}
+def _yaml_loader():
+    """(yaml, Loader), built on first use. Importing this module, and
+    policy_from_data, needs only the standard library, so a stdlib-only
+    consumer can validate a policy it parsed itself (for example as JSON,
+    which is also YAML)."""
+    global _YAML
+    if _YAML is None:
+        import yaml
 
+        class _Loader(yaml.SafeLoader):
+            pass
 
-def _construct_mapping(loader, node, deep=False):
-    seen = set()
-    for key_node, _ in node.value:
-        k = loader.construct_object(key_node, deep=True)
-        if k in seen:
-            raise yaml.constructor.ConstructorError(None, None, "duplicate mapping key", key_node.start_mark)
-        seen.add(k)
-    return yaml.SafeLoader.construct_mapping(loader, node, deep)
+        _Loader.yaml_implicit_resolvers = {
+            ch: [(tag, rx) for tag, rx in rs if tag != "tag:yaml.org,2002:timestamp"]
+            for ch, rs in yaml.SafeLoader.yaml_implicit_resolvers.items()
+        }
 
+        def _construct_mapping(loader, node, deep=False):
+            seen = set()
+            for key_node, _ in node.value:
+                k = loader.construct_object(key_node, deep=True)
+                if k in seen:
+                    raise yaml.constructor.ConstructorError(None, None, "duplicate mapping key", key_node.start_mark)
+                seen.add(k)
+            return yaml.SafeLoader.construct_mapping(loader, node, deep)
 
-_Loader.construct_mapping = _construct_mapping
+        _Loader.construct_mapping = _construct_mapping
+        _YAML = (yaml, _Loader)
+    return _YAML
 
 
 def load_policy(path):
@@ -331,8 +340,9 @@ def load_policy(path):
         text = raw.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         raise PolicyError([Problem("(file)", FILE_MALFORMED, "file could not be read as UTF-8")])
+    yaml, loader = _yaml_loader()
     try:
-        data = yaml.load(text, Loader=_Loader)
+        data = yaml.load(text, Loader=loader)
     except Exception:
         raise PolicyError([Problem("(file)", FILE_MALFORMED, "file is not valid YAML or repeats a mapping key")])
     return policy_from_data(data)
