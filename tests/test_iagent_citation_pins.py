@@ -23,7 +23,8 @@ ROOT = pathlib.Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "check-iagent-citation-pins.sh"
 INDEX = ROOT / "scripts" / "check-decision-indexes.sh"
 WF = ROOT / ".github" / "workflows" / "decision-indexes.yml"
-PIN = "46df48255d02274ac66538fe77bd7b0a69da48cb"
+PIN = "46df48255d02274ac66538fe77bd7b0a69da48cb"  # the tmp trees' pin; the real tree's is REAL_PIN
+REAL_PIN = "74b48f664b21c6ab5640acbca32791d5c9a6db93"
 BASH = os.environ.get("OPENDDIL_BASH") or shutil.which("bash")
 GOOD_CITES = "**Cites:** `invincible-agent/docs/adr/ADR-0063-x.md` at `46df482`\n"
 
@@ -46,16 +47,18 @@ def adr(cites=GOOD_CITES, text="It follows `iagent:ADR-0063`.\n"):
     return f"# ADR-0001 — t\n\n{cites}\n## Status\n\nProposed.\n\n{text}"
 
 
-def test_the_real_tree_passes_and_lists_five_adrs_at_the_full_pin():
+def test_the_real_tree_passes_and_lists_six_adrs_at_the_full_pin():
     r = run(SCRIPT, ROOT)
     assert r.returncode == 0, r.stderr
     rows = [line.split() for line in r.stdout.splitlines()]
-    assert {row[0][:8] for row in rows} == {"ADR-0042", "ADR-0051", "ADR-0052", "ADR-0053", "ADR-0055"}
-    assert all(row[1] == "invincible-agent" and row[2] == PIN for row in rows)
+    assert {row[0][:8] for row in rows} == {"ADR-0042", "ADR-0051", "ADR-0052", "ADR-0053", "ADR-0055", "ADR-0062"}
+    assert all(row[1] == "invincible-agent" and row[2] == REAL_PIN for row in rows)
     assert {row[3] for row in rows} == {
+        "docs/adr/ADR-0053-measure-modules-computation-as-a-declared-versioned-pluggable-unit.md",
         "docs/adr/ADR-0054-data-classes-every-write-declares-what-it-is.md",
         "docs/adr/ADR-0063-field-kinds-from-openddil.md",
         "docs/adr/ADR-0064-classification-propagates-through-derivation.md",
+        "docs/adr/ADR-0068-the-edge-tier-profiles-a-case-journal-one-owning-tier-per-step.md",
     }
 
 
