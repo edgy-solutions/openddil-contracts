@@ -424,12 +424,27 @@ message Provenance {
   // from originator_nation, so an empty set is not a lockout.
   repeated string releasable_to     = 10;
 
-  // policy_label -- a structured STANAG-4774-style confidentiality label, for
-  // deployments that need the full syntax. RESERVED, NOT DEFINED: shipping a
-  // guessed shape into the most permanent layer of the system is worse than
-  // shipping nothing, and the field number is the only part that is
-  // expensive to change later. (ADR-0029 3.)
-  reserved 11;
+  // label -- the declared label (ADR-0055 1, 2): every dimension the active
+  // policy declares, as the body, and its key. Stamped at ingress from one
+  // declaration, never assembled from several sources and never defaulted.
+  // Unset when the stamp had no declared answer: the record is unlabelled.
+  //
+  // This is the structured label ADR-0029 3 reserved field 11 for. Its shape
+  // is now settled by ADR-0055 (the body and the lk1/lk2 canonical forms,
+  // with golden vectors in openddil_labels); any STANAG 4774 XML is generated
+  // from the body at egress (ADR-0061), never carried.
+  //
+  // Fields 9 and 10 stay and are written as before. The body's nation member
+  // must equal them; a receiver refuses the label when it does not.
+  Label label = 11;
+
+  // Where the label came from (site declaration 5.2): the source kind
+  // ("asset_declaration", "site_declaration", ...), the id of the declaration
+  // it was read from, and the policy id that declaration was checked under.
+  // Empty when the record carries no label.
+  string label_source         = 14;
+  string label_declaration_id = 15;
+  string label_declared_under = 16;
 
   // ---------------------------------------------------------------------
   // RELAY CHAIN -- how a message reached here, one entry per hop.
@@ -488,6 +503,20 @@ message Provenance {
   // config_hash, is reading something the current configuration did not
   // produce (ADR-0034 addendum 2026-09-08).
   ProducerStamp producer_stamp = 13;
+}
+
+// The declared label on a record (ADR-0055). See Provenance.label.
+//
+// The body is JSON bytes, not proto fields, because the verifiers (the
+// openddil_labels library and the store's SQL functions) work from the JSON
+// body; a proto mirror would be a second encoding of one label. The bytes
+// are parsed, never compared as bytes: the key is what is compared. A
+// receiver recomputes the key from the body alone and refuses a mismatch.
+message Label {
+  string policy = 1;   // the policy id the body names
+  uint32 v      = 2;   // 1 or 2: the canonical form's version (lk1, lk2)
+  string key    = 3;   // "lk1:<hex>" or "lk2:<hex>"
+  bytes  body   = 4;   // {"policy", "v", "dims"[, "life"]} as UTF-8 JSON
 }
 
 // The ADR-0034 stamp: {unit, version, config_hash, tier}, plus the model
