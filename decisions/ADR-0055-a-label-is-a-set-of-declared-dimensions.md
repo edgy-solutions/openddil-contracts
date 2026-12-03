@@ -11,6 +11,9 @@
   out (§2b).** Proposed for ruling 2026-11-15.
 - **ACCEPTED, ruled by the project owner 2026-11-16: §3a as written, not as built** (§3a, "The built rollup
   differs"). Proposed for ruling 2026-11-15.
+- **RULED by the project owner, 2026-12-02: an exclusionary dimension needs an explicit entry** (§1, "An absent entry
+  never admits"). The exclusionary rows in §1 and §1b are corrected to match. No policy declares an exclusionary
+  dimension, so no record and no key changes.
 - **§1a is signed by the project owner, 2026-11-06, and is decided.** The rest of the record stays PROPOSED until it is accepted after review. The ADR-0050 amendment §1a implies is ruled the same date, in load-before-amend order.
 
 ## Findings first
@@ -148,7 +151,14 @@ dimension is `data_rights_holder`, which is also iagent's form.
 | **Hierarchical** | One level from an ordered list | The viewer's level is at or above it | Not allowed. A hierarchical dimension always has a level |
 | **Permissive set** | Values that widen the audience, such as nations it is releasable to | The viewer holds at least one of them | Released to nobody by this dimension |
 | **Restrictive set** | Values that narrow the audience, such as caveats, compartments or data-rights holders | The viewer holds every one of them | No restriction from this dimension |
-| **Exclusionary** | Values that bar a holder | The viewer holds none of them | No exclusion from this dimension |
+| **Exclusionary** | Values that bar a holder | The viewer has an entry for the dimension, which may be empty, and holds none of the record's values | No exclusion from this dimension, for a viewer with an entry |
+
+**An absent entry never admits (ruled by the project owner, 2026-12-02).** This applies to an exclusionary dimension.
+- A viewer with no entry for it is refused, whatever the record carries, and also when the record carries nothing.
+- An explicit empty entry is a declaration that the viewer holds none of the values, and is admitted.
+- Why: a default is not a declaration (§1a). For this type, holding nothing is what admits. An entitlement nobody wrote
+  would otherwise read as clearance.
+- The row above read "The viewer holds none of them" until this amendment, which also admitted a viewer with no entry.
 
 **The last column is the default inside a deployment. A boundary may declare otherwise (amendment, drafted
 2026-11-07, ACCEPTED as [§1b](#1b-boundary-declarations-required-and-empty_means-accepted-2026-11-16), ruled by the project
@@ -260,7 +270,7 @@ boundary.
 | Hierarchical | Not allowed | Nothing. There is no empty set to read |
 | Permissive set | Released to nobody | Nothing else. It is already the narrowest |
 | Restrictive set | No restriction | `nobody` |
-| Exclusionary | No exclusion | `nobody` |
+| Exclusionary | No exclusion, for a viewer with an entry | `nobody` |
 
 - `nobody` withholds a record whose set is empty, with the reason `dimension_empty`, named and counted as above.
 - **A widening value is refused when the entry is loaded,** with the dimension named. It is never refused per
@@ -677,7 +687,7 @@ that were open here.
 ## Check
 
 Each of these is a test to write when the record is accepted. None exists.
-1. **Truth tables.** Each type admits and refuses per the table in §1, including the empty-set row.
+1. **Truth tables.** Each type admits and refuses per the table in §1, including the empty-set row. An exclusionary dimension refuses a viewer with no entry for it, whatever the record carries.
 2. **Fail closed.** A record missing a declared dimension, and a record carrying an undeclared one, are each served to nobody. An inbound undeclared dimension is refused as `dimension_undeclared` and counted. A required dimension empty at a boundary is withheld there as `dimension_missing`.
 3. **Key determinism.** The same label stamped by two tiers gives the same key. Labels that differ in any value, or in declared-empty versus absent `releasable_to` on a record with an originator, give different keys. A record with no originator, under NULL/NULL or NULL/`{}`, gives no key, and is served to nobody.
 4. **High-water.** Each type composes per §3b. One unlabelled input leaves the result unlabelled.
