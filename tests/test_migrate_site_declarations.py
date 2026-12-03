@@ -235,7 +235,7 @@ class Prediction(unittest.TestCase):
                                  {"door": "u2", "already_active": False}],
                 "for_person": [{"asset_id": "dis:1:1:7", "originator_nation": "BDR",
                                 "edge_id": "edge-a", "why": ""}],
-                "owed": []}
+                "owed": [], "needs_value_before_activation": {"entity": ["r1"], "refused": ["s1"]}}
 
     def test_counts_skip_already_active(self):
         p = m.build_prediction(self._plan(), "h1", "h2")
@@ -252,7 +252,8 @@ class Prediction(unittest.TestCase):
             (out / "census-before.json").write_text("{}", encoding="utf-8")
             with self.assertRaises(m.Refusal):
                 m.check_prediction(out)
-            pred = m.build_prediction({"declarations": [], "for_person": [], "owed": []},
+            pred = m.build_prediction({"declarations": [], "for_person": [], "owed": [],
+                                       "needs_value_before_activation": m.needs_value([])},
                                       m.sha256_file(out / "plan.json"),
                                       m.sha256_file(out / "census-before.json"))
             (out / "prediction.json").write_text(json.dumps(pred), encoding="utf-8")
@@ -266,6 +267,72 @@ class Prediction(unittest.TestCase):
              "labels": {"originator_nation": "ATL", "releasable_to": []}}
         b = dict(a, declared_by="x", declared_at="y", reason="z", replaces="w")
         self.assertEqual(m.canonical(a), m.canonical(b))
+
+
+class Dims(unittest.TestCase):
+    """DRAFT-SPEC-label-dims-site-and-census B5."""
+
+    def _planned(self):
+        s = src(ingest={"edge-a": rules(overrides={"dis:1:1:9": "exempt"},
+                                        rules_=[{"name": "r", "nation": "ATL",
+                                                 "match": {"geofence": BOX_A}}])},
+                sim={"edge_defaults": {"edge-a": "ATL"}, "document_default": None,
+                     "site_nation": None, "sites": {"depot-1": "BDR"}},
+                document={"default_originator_nation": "BDR"})
+        s["edges"] = ["edge-a"]
+        return m.translate(s, ["ATL", "BDR"])["declarations"]
+
+    def test_no_planned_declaration_has_dims(self):
+        planned = self._planned()
+        self.assertEqual(len(planned), 5)
+        self.assertNotIn("dims", json.dumps(planned))
+        self.assertNotIn("declared_under", json.dumps(planned))
+
+    def test_the_list_is_every_site_and_rule_and_no_exemption(self):
+        planned = self._planned()
+        nv = m.needs_value(planned)
+        self.assertEqual((len(nv["entity"]), len(nv["refused"])), (2, 2))
+        self.assertEqual(sorted(nv["entity"] + nv["refused"]),
+                         sorted(d["replaces"] for d in planned if d["kind"] != "exemption"))
+        text = "\n".join(m.needs_value_lines(nv))
+        for d in planned:
+            (self.assertIn if d["kind"] != "exemption" else self.assertNotIn)(d["replaces"], text)
+
+    def test_the_prediction_prints_the_list(self):
+        plan = {"declarations": [], "for_person": [], "owed": [],
+                "needs_value_before_activation": {"entity": ["rule-1"], "refused": ["spares-1"]}}
+        md = m.prediction_md(m.build_prediction(plan, "h1", "h2"))
+        self.assertIn("rule-1", md)
+        self.assertIn("spares-1", md)
+
+    class _Kube:
+        def __init__(self, held, rows):
+            self.held, self.rows = held, rows
+
+        def psql(self, pod, sql):
+            return ("t" if self.held else "f") if "to_regclass" in sql else self.rows
+
+    def test_plan_refuses_under_an_active_second_dimension_and_names_it(self):
+        with self.assertRaises(m.Refusal) as r:
+            m.require_nation_only(self._Kube(True, "pol:2\tdata_rights_holder\n"), ["pg-0"])
+        self.assertIn("pol:2", r.exception.reason)
+        self.assertIn("data_rights_holder", r.exception.reason)
+
+    def test_a_nation_only_policy_or_none_active_goes_on(self):
+        m.require_nation_only(self._Kube(True, "pol:1\t\n"), ["pg-0"])
+        m.require_nation_only(self._Kube(True, ""), ["pg-0"])
+
+    def test_a_store_without_the_held_table_is_refused_not_read_as_nation_only(self):
+        with self.assertRaises(m.Refusal):
+            m.require_nation_only(self._Kube(False, ""), ["pg-0"])
+
+    def test_one_superseded_with_dims_is_still_found_as_loaded(self):
+        planned = self._planned()[1]
+        held = dict(planned, labels=dict(planned["labels"], dims={"data_rights_holder": ["H1"]}),
+                    status="active")
+        self.assertEqual(m.canonical(planned), m.canonical(held))
+        other = dict(planned, labels=dict(planned["labels"], originator_nation="BDR"))
+        self.assertNotEqual(m.canonical(planned), m.canonical(other))
 
 
 class Route(unittest.TestCase):

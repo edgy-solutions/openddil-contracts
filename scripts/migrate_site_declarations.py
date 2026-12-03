@@ -24,6 +24,12 @@ named: what was done, what was not attempted. Nothing retries a refusal, and
 nothing rolls back a loaded declaration: a person withdraws one through the
 door, with a reason.
 
+NATION ONLY. No default states a data rights holder, so nothing here writes
+`dims`, and never an empty set. plan refuses when a tier's active label policy
+declares a second dimension: the door would refuse every entity declaration.
+The order is: load under the nation-only policy, supersede with `dims` through
+the door, run the census, then activate.
+
 THE CLUSTER GUARD runs first in every step that reads the cluster: the
 chart's scripts/lib/require-cluster.sh. Its exit 78 is a halt. Every kubectl
 call is then pinned to the context it asserted.
@@ -374,9 +380,40 @@ def sha256_file(path: pathlib.Path) -> str:
 
 def canonical(d: dict) -> str:
     """What makes two declarations the same statement: kind, scope, match,
-    asset, labels. Not the owner, not the date, not the reason."""
+    asset, labels. Not the owner, not the date, not the reason, and not
+    `dims`: a person adds those later by superseding. A plan run after that
+    must find the declaration, or load would post a nation-only copy beside
+    it, and two that disagree give no stamp."""
     keep = {k: d.get(k) for k in ("kind", "scope", "match", "asset_id", "labels")}
+    if isinstance(keep["labels"], dict):
+        keep["labels"] = {k: v for k, v in keep["labels"].items() if k != "dims"}
     return json.dumps(keep, sort_keys=True, separators=(",", ":"))
+
+
+def needs_value(decls: list[dict]) -> dict[str, list[str]]:
+    """The planned declarations with no value for a second dimension, which
+    is every site and rule declaration: the rows census_label_dims.py lists as
+    no_value once they are loaded. Split by what a person does about each.
+
+    entity   supersede it with `dims` before activation
+    refused  the door refuses `dims` there (dims_not_carried), because that
+             writer carries no label body; no value can be stated today
+    """
+    out: dict[str, list[str]] = {"entity": [], "refused": []}
+    for d in decls:
+        if d["kind"] == "exemption":
+            continue
+        only_entity = (d.get("scope") or {}).get("records") == ["entity"]
+        out["entity" if only_entity else "refused"].append(d["replaces"])
+    return out
+
+
+def needs_value_lines(nv: dict[str, list[str]]) -> list[str]:
+    lines = [f"- to supersede with `dims`: {len(nv['entity'])}"]
+    lines += [f"  - {x}" for x in nv["entity"]]
+    lines += ["- no value can be stated (the door refuses `dims` for these "
+              f"records): {len(nv['refused'])}"]
+    return lines + [f"  - {x}" for x in nv["refused"]]
 
 
 def build_prediction(plan: dict, plan_sha: str, census_sha: str) -> dict:
@@ -406,6 +443,7 @@ def build_prediction(plan: dict, plan_sha: str, census_sha: str) -> dict:
                 for p in plan["for_person"]],
         },
         "owed": plan["owed"],
+        "needs_value_before_activation": plan["needs_value_before_activation"],
     }
 
 
@@ -431,6 +469,8 @@ def prediction_md(pred: dict) -> str:
         f"{len(am['requires_declared_first'])}",
     ]
     lines += [f"  - {x}" for x in am["if_not_declared"]] or []
+    lines += ["", "## Before a policy with a second dimension is activated", ""]
+    lines += needs_value_lines(pred["needs_value_before_activation"])
     lines += ["", "## Owed by others", ""]
     lines += [f"- {o['what']}: {o['why']}" for o in pred["owed"]] or ["- none"]
     return "\n".join(lines) + "\n"
@@ -527,6 +567,29 @@ def require_increment(kube: Kube, store_pods: list[str]) -> None:
                       + ", ".join(missing))
 
 
+# One row per dimension of the active policy other than nation, or one row
+# with no name. label_policy_held comes before site_declaration in the store's
+# migrations, so a store without it is refused, not read as nation-only.
+ACTIVE_DIMS = ("SELECT h.policy_id, d ->> 'name' FROM label_policy_held h "
+               "LEFT JOIN LATERAL jsonb_array_elements(h.declaration -> 'dimensions') d "
+               "ON lower(d ->> 'name') <> 'nation' WHERE h.active ORDER BY 1, 2")
+
+
+def require_nation_only(kube: Kube, store_pods: list[str]) -> None:
+    for pod in store_pods:
+        if kube.psql(pod, "SELECT to_regclass('public.label_policy_held') "
+                          "IS NOT NULL").strip() != "t":
+            raise Refusal(f"no label_policy_held table at {pod}: the active "
+                          "label policy cannot be read")
+        rows = [r.split("\t") for r in kube.psql(pod, ACTIVE_DIMS).splitlines() if r]
+        extra = sorted(r[1] for r in rows if len(r) > 1 and r[1])
+        if extra:
+            raise Refusal(
+                f"the active label policy {rows[0][0]} at {pod} declares "
+                f"{', '.join(extra)}; no default states a value for it. Load "
+                "under the nation-only policy first", {"store": pod})
+
+
 class Pep:
     def __init__(self, url: str, session_file: pathlib.Path, ca: str | None):
         self.url = url.rstrip("/")
@@ -617,6 +680,7 @@ def step_plan(args) -> int:
     if not store_pods:
         raise Refusal("no tier store pods found")
     require_increment(kube, store_pods)
+    require_nation_only(kube, store_pods)
     peps = {u: p.describe() for u, p in _peps(args).items()}
 
     rel_doc = {}
@@ -654,8 +718,10 @@ def step_plan(args) -> int:
     _write(out, "census-before.json", census)
     plan.update({"context": ctx, "namespace": args.namespace, "read_at": _now(),
                  "sources": src, "stores": store_pods,
-                 "vocabulary": args.vocabulary.split(",")})
+                 "vocabulary": args.vocabulary.split(","),
+                 "needs_value_before_activation": needs_value(plan["declarations"])})
     _write(out, "plan.json", plan)
+    print("\n".join(needs_value_lines(plan["needs_value_before_activation"])))
     print(f"plan: {len(plan['declarations'])} declarations, "
           f"{len(plan['for_person'])} for a person, {len(plan['owed'])} owed. "
           "Next: predict, as its own step.")
@@ -672,6 +738,7 @@ def step_predict(args) -> int:
     pred = build_prediction(plan, sha256_file(plan_p), sha256_file(census_p))
     _write(out, "prediction.json", pred)
     _write(out, "prediction.md", prediction_md(pred))
+    print("\n".join(needs_value_lines(pred["needs_value_before_activation"])))
     print("Confirm prediction.json on disk before load.")
     return EXIT_OK
 
