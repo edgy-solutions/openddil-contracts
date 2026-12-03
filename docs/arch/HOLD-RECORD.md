@@ -94,6 +94,28 @@ What it doesn't show:
   result was seen, for the same kind of reason.
 - No tier was severed.
 
+## Tier reports on lab A — chart 0.1.169
+
+HELD 2026-12-03 on lab A, chart 0.1.169: the verdict was given after the +24 h read, which was made at 03:24:56Z.
+
+| # | Check | Read |
+|---|---|---|
+| 1 | closed failure records at three tiers | 4 rows each at the edge, region and headquarters, 0 at the other edge and 0 withheld, at all four reads |
+| 2 | one filed fault through the release gate, 2026-12-02 | delivered once to an outside workflow system, which answered with a case id, and 1 row added to the delivery ledger |
+| 3 | one answer from that system, 2026-12-02 | 1 of 1 admitted by the intake at headquarters, after a person released the case there |
+| 4 | base, +6, +12 and +24 h, on time | every row passed at each, with no restart, no new pod and the shape stores flat or smaller |
+
+The hold's rows were written before the roll, and they allowed for the one answer in row 3.
+
+What it doesn't show:
+- **Neither gate refused anything.** The release gate and the intake each admitted the one record put to them.
+- Two of the four closed records were exported before the roll and put back after it. Only the other two closed on this
+  chart. The hold compared counts across the tiers, and not the records column for column.
+- The sign-in rows signed in at headquarters only, so they say nothing about sign-in at a lower tier.
+- No tier was severed, and no reader load ran.
+- The first attempt stopped before it changed the chart, on a pod count that included one long-dead pod. The pod was
+  deleted and the roll was run again.
+
 ## Suite release v2.0.0 — chart 0.1.166
 
 RELEASED 2026-11-24T01:06:19Z as openddil-helm v2.0.0: the suite's images, retagged and not rebuilt.

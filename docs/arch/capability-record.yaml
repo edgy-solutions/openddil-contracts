@@ -86,6 +86,10 @@ entries:
     doc: HOLD-RECORD.md
     anchor: "HELD 2026-11-28T19:29:40Z"
     lab: B
+  hold-reports-a:
+    doc: HOLD-RECORD.md
+    anchor: "HELD 2026-12-03 on lab A"
+    lab: A
 
 capabilities:
   DataAcquisition:
@@ -319,6 +323,7 @@ capabilities:
     built: [{template: egress.yaml, contains: egress-gate}]
     measured:
       - {entry: hold-gate, line: "| 1 | one filed fault through the release gate, 2026-11-22 |"}
+      - {entry: hold-reports-a, line: "| 2 | one filed fault through the release gate, 2026-12-02 |"}
     severed: not stated
     rows: [SV-14]
   GatedIntake:
@@ -398,6 +403,7 @@ capabilities:
       - {entry: hold-gate, line: "| 2 | one closed failure record |"}
       - {entry: hold-reports, line: "| 1 | one closed failure record at three tiers |"}
       - {entry: hold-reports, line: "| 3 | +24 h, on time |"}
+      - {entry: hold-reports-a, line: "| 1 | closed failure records at three tiers |"}
     rows: [GD-15, SV-18]
     severed: not stated
   SafetyInterlockRefusal:
