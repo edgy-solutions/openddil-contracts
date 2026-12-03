@@ -30,6 +30,13 @@ declares a second dimension: the door would refuse every entity declaration.
 The order is: load under the nation-only policy, supersede with `dims` through
 the door, run the census, then activate.
 
+THE SUBJECT MUST SEE EVERYTHING. What is loaded already is read from the PEP's
+answer, and the PEP hides the rows the session's subject is not admitted to: by
+nation, and by label key with the key filter on. A hidden declaration would
+read as not loaded and be posted again. So plan, and load before its first
+post, compare each PEP's answer with the stores and refuse a difference. Run
+the script before the key filter goes on.
+
 THE CLUSTER GUARD runs first in every step that reads the cluster: the
 chart's scripts/lib/require-cluster.sh. Its exit 78 is a halt. Every kubectl
 call is then pinned to the context it asserted.
@@ -590,6 +597,37 @@ def require_nation_only(kube: Kube, store_pods: list[str]) -> None:
                 "under the nation-only policy first", {"store": pod})
 
 
+ACTIVE_IDS = ("SELECT owning_tier, declaration_id FROM site_declaration "
+              "WHERE status = 'active' ORDER BY 1, 2")
+
+
+def require_all_visible(kube: Kube, store_pods: list[str], peps: dict[str, dict]) -> None:
+    """Every active declaration a store holds for a PEP's own tier must be in
+    that PEP's answer. A store is read as it stands: a row on its way to the
+    PEP, or a withdrawal on its way to a store, refuses too, and running again
+    is the answer. The refusal carries tiers and counts, never an id."""
+    held: dict[str, set[str]] = {}
+    for pod in store_pods:
+        for line in kube.psql(pod, ACTIVE_IDS).splitlines():
+            if line:
+                tier, did = line.split("	")
+                held.setdefault(tier, set()).add(did)
+    withheld = {}
+    for url, desc in peps.items():
+        tier = desc.get("owning_tier")
+        if not tier:
+            raise Refusal(f"{url}: the answer names no owning_tier")
+        shown = {d.get("declaration_id") for d in desc.get("declarations") or []
+                 if d.get("status") == "active"}
+        n = len(held.get(tier, set()) - shown)
+        if n:
+            withheld[url] = {"tier": tier, "count": n}
+    if withheld:
+        raise Refusal("declarations_withheld_from_subject: " + ", ".join(
+            f"tier {w['tier']}: {w['count']}" for w in withheld.values()),
+            {"withheld": withheld})
+
+
 class Pep:
     def __init__(self, url: str, session_file: pathlib.Path, ca: str | None):
         self.url = url.rstrip("/")
@@ -682,6 +720,7 @@ def step_plan(args) -> int:
     require_increment(kube, store_pods)
     require_nation_only(kube, store_pods)
     peps = {u: p.describe() for u, p in _peps(args).items()}
+    require_all_visible(kube, store_pods, peps)
 
     rel_doc = {}
     if found["ontology_pods"]:
@@ -763,6 +802,16 @@ def step_load(args) -> int:
         raise Refusal(f"plan was read at {plan['context']}/{plan['namespace']}, "
                       f"this run is at {ctx}/{args.namespace}")
     peps = _peps(args)
+    kube = Kube(ctx, args.namespace)
+    store_pods = stores(kube.pods())
+    gone = sorted(set(plan["stores"]) - set(store_pods))
+    try:
+        if gone:
+            raise Refusal("a store the plan read is not running: " + ", ".join(gone))
+        require_all_visible(kube, store_pods, {u: p.describe() for u, p in peps.items()})
+    except Refusal as r:
+        r.state["loaded"] = []
+        raise
     log = {"started_at": _now(), "context": ctx, "loaded": [], "skipped": [],
            "refused": None, "not_attempted": []}
     todo = plan["declarations"]

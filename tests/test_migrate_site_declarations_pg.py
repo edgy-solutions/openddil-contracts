@@ -1,4 +1,4 @@
-"""The active-policy read of scripts/migrate_site_declarations.py, on a real server.
+"""The active-policy and active-id reads of scripts/migrate_site_declarations.py, on a real server.
 
 require_nation_only() decides whether a plan may be made at all, from one SQL
 statement over label_policy_held. The offline tests answer it from a stand-in;
@@ -136,3 +136,26 @@ def test_a_declaration_whose_dimensions_are_not_a_list_is_refused(db):
     kube = _hold(db, ("pol:1", T1, {"nation": 1}, True))
     with pytest.raises(m.Refusal):
         m.require_nation_only(kube, ["pg-0"])
+
+
+# openddil-stack, migration 20261205000000_site_declaration.sql: the columns this read uses.
+SITE = """
+CREATE TABLE "public"."site_declaration" (
+  "declaration_id" text NOT NULL PRIMARY KEY,
+  "status" text NOT NULL CHECK (status IN ('active', 'withdrawn')),
+  "owning_tier" text NOT NULL
+);
+"""
+
+
+def test_the_active_ids_are_read_by_tier_and_a_hidden_one_is_refused(db):
+    p = _psql(db, "-c", SITE + "INSERT INTO site_declaration VALUES ('sd:b', 'active', 'region-a'), "
+              "('sd:a', 'active', 'region-a'), ('sd:c', 'withdrawn', 'region-a'), ('sd:d', 'active', 'root');")
+    assert p.returncode == 0, p.stderr
+    kube = LocalKube(db)
+    assert kube.psql("pg-0", m.ACTIVE_IDS) == "region-a\tsd:a\nregion-a\tsd:b\nroot\tsd:d\n"
+    shown = [{"declaration_id": i, "status": "active"} for i in ("sd:a", "sd:b")]
+    m.require_all_visible(kube, ["pg-0"], {"u": {"owning_tier": "region-a", "declarations": shown}})
+    with pytest.raises(m.Refusal) as r:
+        m.require_all_visible(kube, ["pg-0"], {"u": {"owning_tier": "region-a", "declarations": shown[:1]}})
+    assert r.value.reason == "declarations_withheld_from_subject: tier region-a: 1"

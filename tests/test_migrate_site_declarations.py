@@ -2,13 +2,18 @@
 
 Only the pure parts: reading sources out of pod specs, translation, overlap,
 the census diff, the prediction and its hash check, the session file. The
-cluster and HTTP paths have never run, and nothing here pretends otherwise.
+withheld check also runs through plan and load, over a stand-in cluster and a
+stand-in PEP. The real cluster and HTTP paths have never run, and nothing here
+pretends otherwise.
 """
+import contextlib
+import io
 import json
 import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -354,6 +359,122 @@ class Route(unittest.TestCase):
             m.route([self._d("edge-b")], {"u1": {"edges": ["edge-a"]}})
         with self.assertRaises(m.Refusal):
             m.route([], {"u1": {"edges": ["edge-a"]}, "u2": {"edges": ["edge-a"]}})
+
+
+class Withheld(unittest.TestCase):
+    """DRAFT-SPEC-label-dims-site-and-census C6: a declaration the PEP hides from
+    the session's subject must halt the run, not be posted again."""
+    STORE = "x-tier-pg-a-0"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = pathlib.Path(tmp.name)
+        self.nations, self.holds, self.key_filter = {"ATL", "BDR"}, {"H1"}, True
+        self.tier, self.running, self.posts = "region-a", [self.STORE], []
+        self.rows = [self._row("sd:one", "ATL"), self._row("sd:two", "BDR"),
+                     self._row("sd:three", "ATL", holder="H1"),
+                     self._row("sd:four", "ATL", status="withdrawn"),
+                     self._row("sd:five", "CRD", tier="region-b")]
+        test = self
+
+        class Kube:
+            def __init__(self, context, namespace):
+                pass
+
+            def pods(self):
+                return {"items": [pod(n, {}) for n in test.running]
+                        + [pod("ingest", {"OPENDDIL_EDGE_ID": "edge-a",
+                                          "DIS_NATION_RULES": rules(rules_=[
+                                              {"name": "r", "nation": "ATL", "match": {"geofence": BOX_A}}])})]}
+
+            def psql(self, pod_, sql):
+                if sql == m.ACTIVE_IDS:
+                    return "".join(f"{r['tier']}\t{r['id']}\n" for r in test.rows if r["status"] == "active")
+                return "t\n" if "to_regclass" in sql else ""
+
+        class Pep:
+            def __init__(self, url, session_file, ca):
+                pass
+
+            def describe(self):
+                return {"owning_tier": test.tier, "root": True, "edges": ["edge-a"],
+                        "declarations": [{"declaration_id": r["id"], "status": r["status"]}
+                                         for r in test.rows if r["tier"] == test.tier and test._sees(r)]}
+
+            def post(self, decl):
+                test.posts.append(decl["replaces"])
+                return 201, {"declaration_id": "sd:new"}
+
+        for name, stand_in in (("Kube", Kube), ("Pep", Pep), ("run_guard", lambda d: "ctx")):
+            p = mock.patch.object(m, name, stand_in)
+            p.start()
+            self.addCleanup(p.stop)
+
+    @staticmethod
+    def _row(id_, nation, holder=None, status="active", tier="region-a"):
+        return {"id": id_, "nation": nation, "holder": holder, "status": status, "tier": tier}
+
+    def _sees(self, r):
+        return r["nation"] in self.nations and (
+            not self.key_filter or r["holder"] is None or r["holder"] in self.holds)
+
+    def _run(self, step):
+        argv = [step, "--out", str(self.out)]
+        if step != "predict":
+            argv += ["--helm-dir", "h", "-n", "ns", "--pep", "http://p", "--session", "s"]
+        if step == "plan":
+            argv += ["--vocabulary", "ATL,BDR"]
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            return m.main(argv), err.getvalue()
+
+    def _refused(self, step, count):
+        code, err = self._run(step)
+        self.assertEqual(code, m.EXIT_REFUSED)
+        self.assertIn(f"declarations_withheld_from_subject: tier region-a: {count}\n", err)
+        self.assertNotIn("sd:", err)
+        self.assertEqual(self.posts, [])
+
+    def test_none_withheld_goes_on_to_the_post(self):
+        for step in ("plan", "predict", "load"):
+            self.assertEqual(self._run(step), (m.EXIT_OK, ""))
+        self.assertEqual(len(self.posts), 1)
+
+    def test_one_withheld_by_nation_refuses_with_the_key_filter_off(self):
+        self.key_filter, self.nations = False, {"ATL"}
+        self._refused("plan", 1)
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_one_withheld_by_the_key_filter_refuses(self):
+        self.holds = set()
+        self._refused("plan", 1)
+        self.key_filter = False  # the same subject, with the filter off
+        self.assertEqual(self._run("plan")[0], m.EXIT_OK)
+
+    def test_one_withheld_between_plan_and_load_refuses_before_the_first_post(self):
+        self._run("plan"), self._run("predict")
+        self.holds = set()
+        self._refused("load", 1)
+
+    def test_a_store_that_stopped_between_plan_and_load_refuses(self):
+        self._run("plan"), self._run("predict")
+        self.running = ["x-tier-pg-b-0"]
+        code, err = self._run("load")
+        self.assertEqual((code, self.posts), (m.EXIT_REFUSED, []))
+        self.assertIn(self.STORE, err)
+
+    def test_an_answer_with_no_owning_tier_refuses(self):
+        self.tier = None
+        self.assertEqual(self._run("plan")[0], m.EXIT_REFUSED)
+
+    def test_every_tier_short_is_named_and_the_stores_are_taken_together(self):
+        class Kube:
+            def psql(self, pod_, sql):
+                return {"a": "t1\tx\nt2\ty\n", "b": "t1\tz\n"}[pod_]
+        with self.assertRaises(m.Refusal) as r:
+            m.require_all_visible(Kube(), ["a", "b"], {"u1": {"owning_tier": "t1"}, "u2": {"owning_tier": "t2"}})
+        self.assertEqual(r.exception.reason, "declarations_withheld_from_subject: tier t1: 2, tier t2: 1")
 
 
 class SessionFile(unittest.TestCase):
