@@ -6,7 +6,7 @@ From UAF 1.2 Strategic-Roadmap-Phasing (St-Rm-P).
 
 Where each capability in [Strategic-Taxonomy](../../views/St-Tx.md) stands, read from the record. Phase and evidence are computed at render from [capability-record.yaml](../../capability-record.yaml), and every citation in it has to resolve or the render fails. A capability with no phase also fails the render.
 
-Phases: 11 measured, 7 built unmeasured, 7 accepted design, 4 proposed, 2 row.
+Phases: 10 measured, 8 built unmeasured, 7 accepted design, 4 proposed, 2 row.
 
 | Capability | Lane | Phase | Evidence | Built | Decisions | Rows |
 |---|---|---|---|---|---|---|
@@ -30,7 +30,7 @@ Phases: 11 measured, 7 built unmeasured, 7 accepted design, 4 proposed, 2 row.
 | ConfigurationStatusAccounting | Correlation | measured | 2026-10-30, lab B, G. Things that will bite if forgotten: (2026-10-30, the first roll on the new image): through the Restate wipe, the in-compliance fixture asset stayed in compliance in its tier store and at HQ, with its stored part and mod times byte-identical, one restore line in the log, and no event re-sent. | templates/tier-node.yaml | ADR-0009 §decision | SV-12 |
 | ArrivalDeclaration | Correlation | built unmeasured | not measured | templates/hub.yaml | ADR-0050 §1 | SV-13 |
 | LabelledReadEnforcement | Releasability | measured | 2026-09-26, lab A, The pre-flight: completeness: ALL 4 STORES PASS, 7 populated tables, zero unlabelled; 2026-09-19, lab A, C. Releasability: Gate passes on all four stores, zero unlabelled values anywhere.; 2026-11-17, lab B, Read-path growth fix: no growth at rest, +6 to +24 h: no pod replaced, no restart, 0 handles over the age ceiling, and the shape store at 220 kB at every read | templates/tier-node.yaml | ADR-0029 §1, ADR-0029 §6 | - |
-| GatedRelease | Releasability | measured | 2026-11-23, lab B, Closed failure records and the release gate: one filed fault through the release gate, 2026-11-22: 1 of 1 admitted, delivered once to a stand-in receiver (202), 1 row added to the delivery ledger, 0 restarts; 2026-12-03, lab A, Tier reports on lab A: one filed fault through the release gate, 2026-12-02: delivered once to an outside workflow system, which answered with a case id, and 1 row added to the delivery ledger | templates/egress.yaml | ADR-0043 §1, ADR-0043 §7 | SV-14 |
+| GatedRelease | Releasability | built unmeasured | not measured | templates/egress.yaml | ADR-0043 §1, ADR-0043 §7 | SV-14 |
 | GatedIntake | Releasability | built unmeasured | not measured | templates/egress.yaml | ADR-0046 §5 (record: accepted; index: proposed) | - |
 | DeclaredLabelDimensions | Releasability | accepted design | not measured | - | ADR-0055 §1, ADR-0055 §2, ADR-0061 §1, ADR-0061 §4 | - |
 | OneIdentityPerThing | Data management | proposed | not measured | - | ADR-0056 §1, ADR-0056 §4 | - |

@@ -317,13 +317,11 @@ capabilities:
       Every record leaving for an outside system is checked against the same release rule used for people
       reading on screen, with the destination standing where the person would. A record either crosses
       unchanged or is refused with a recorded reason, so an operator can tell a policy refusal from a broken
-      checker. A record crossing is measured; a refusal is not. Its decision record does not say how the gate
-      behaves on a severed tier.
+      checker. Holds have read records crossing it, and none has read a refusal with its reason, so it stays
+      built unmeasured until one does (the project owner's ruling, 2026-12-03). Its decision record does not
+      say how the gate behaves on a severed tier.
     adrs: [ADR-0043 §1, ADR-0043 §7]
     built: [{template: egress.yaml, contains: egress-gate}]
-    measured:
-      - {entry: hold-gate, line: "| 1 | one filed fault through the release gate, 2026-11-22 |"}
-      - {entry: hold-reports-a, line: "| 2 | one filed fault through the release gate, 2026-12-02 |"}
     severed: not stated
     rows: [SV-14]
   GatedIntake:
