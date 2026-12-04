@@ -1,6 +1,6 @@
 # ADR-0042: Intent custody, retention, and multi-tier reconciliation
 
-**Cites:** `invincible-agent/docs/adr/ADR-0054-data-classes-every-write-declares-what-it-is.md` at `46df482`
+**Cites:** `invincible-agent/docs/adr/ADR-0054-data-classes-every-write-declares-what-it-is.md` at `74b48f6`
 
 ## Status
 

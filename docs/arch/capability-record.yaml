@@ -345,9 +345,11 @@ capabilities:
       A maintainer at a cut-off site records what they did, for example drawing down stock, as an action kept
       locally and shown as not yet confirmed. When the link returns, the actions are replayed against the
       authoritative record, so most apparent conflicts disappear and the rest become named exceptions for a
-      person; an unconfirmed action is never aged out.
-    derived_from: [ADR-0040 §4, ADR-0042 §1, ADR-0042 §2]
-    adrs: [ADR-0040 §4, ADR-0042 §1]
+      person; an unconfirmed action is never aged out. ADR-0062, proposed, adds that a command sent to a device
+      that is off is refused or queued with an expiry, declared per command kind, and that a command which expires
+      is a record shown to the person who sent it.
+    derived_from: [ADR-0040 §4, ADR-0042 §1, ADR-0042 §2, ADR-0062 §3]
+    adrs: [ADR-0040 §4, ADR-0042 §1, ADR-0062 §3]
     severed: ADR-0040 §7
   FailureReporting:
     description: >-

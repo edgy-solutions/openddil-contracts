@@ -1,6 +1,6 @@
 # ADR-0055 — A label is a set of declared dimensions, compiled to one key
 
-**Cites:** `invincible-agent/docs/adr/ADR-0064-classification-propagates-through-derivation.md` at `46df482`
+**Cites:** `invincible-agent/docs/adr/ADR-0064-classification-propagates-through-derivation.md` at `74b48f6`
 
 ## Status
 
