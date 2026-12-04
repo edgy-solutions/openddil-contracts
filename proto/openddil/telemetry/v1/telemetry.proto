@@ -425,8 +425,11 @@ message Provenance {
   repeated string releasable_to     = 10;
 
   // label -- the declared label (ADR-0055 1, 2): every dimension the active
-  // policy declares, as the body, and its key. Stamped at ingress from one
-  // declaration, never assembled from several sources and never defaulted.
+  // policy declares, as the body, and its key. Stamped at ingress, never
+  // defaulted. The nation comes from one source, by precedence. When an asset
+  // declaration and the site declaration that matched the record both state
+  // dimensions, each other dimension takes the stricter of the two (ADR-0055
+  // 3b high-water: a restrictive set is the union), and both are cited below.
   // Unset when the stamp had no declared answer: the record is unlabelled.
   //
   // This is the structured label ADR-0029 3 reserved field 11 for. Its shape
@@ -441,7 +444,9 @@ message Provenance {
   // Where the label came from (site declaration 5.2): the source kind
   // ("asset_declaration", "site_declaration", ...), the id of the declaration
   // it was read from, and the policy id that declaration was checked under.
-  // Empty when the record carries no label.
+  // When two declarations supplied dimensions, each field holds both values,
+  // comma-joined in the same order: the asset declaration first, then the
+  // site declaration. Empty when the record carries no label.
   string label_source         = 14;
   string label_declaration_id = 15;
   string label_declared_under = 16;
