@@ -61,7 +61,7 @@ env:
   # by itself. Bumping it refreshes the specimen: run docs/arch/tools/refresh_specimen.py against
   # the new commit and commit the result in the same change. A new consumer group in the chart
   # also needs its row in docs/arch/annotation-exceptions.yaml; test_check_annotations names it.
-  HELM_REF: f2c971c6293851520df042aaed54f5db104447bf
+  HELM_REF: ecc9490e18020daa515e95bb965f01e27950c360
   CHART: repos/openddil-helm/openddil-demo
   BUNDLE: repos/openddil-customer-bundle-example
   # The bundle commit this CI reads, pinned like the chart: the kit refuses values files that are not at the

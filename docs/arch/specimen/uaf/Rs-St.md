@@ -1,6 +1,6 @@
 # Sample Fleet System: Resources-States (Rs-St)
 
-built on OpenDDIL 0.1.161
+built on OpenDDIL 0.1.169
 
 Where each operational state lives, and which resource may move it. [Operational-States](../../views/Op-St.md) holds the state machines themselves. This view holds the resources that store them, decide them, and carry them.
 

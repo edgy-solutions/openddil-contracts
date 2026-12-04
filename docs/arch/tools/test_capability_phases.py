@@ -608,6 +608,45 @@ class Quotes(Fixture):
         self.assertNotIn(MARKER, cm.exception.args[0])
 
 
+class HoldRecord(Fixture):
+    """An entry that names `doc` is read from that file beside the loader, and no other file can be named."""
+
+    LINES = ["# T", "## Fix one — chart 1", "", "HELD 2026-11-20T01:00:00Z on lab B", "",
+             "| # | c | r |", "|---|---|---|", "| 1 | held row | 3 of 3 |", "", "## Fix two — chart 2"]
+
+    def setUp(self):
+        super().setUp()
+        seam = cp.project.loader("capability_phases")
+        old = seam.__file__
+        self.addCleanup(setattr, seam, "__file__", old)
+        seam.__file__ = str(self.tmp / "kit_loader.py")
+        (self.tmp / "HOLD-RECORD.md").write_text("\n".join(self.LINES), encoding="utf-8")
+        self.rec["entries"]["h"] = {"doc": "HOLD-RECORD.md", "anchor": "HELD 2026-11-20", "environment": "B"}
+        self.rec["capabilities"]["Beta"]["measured"] = [{"entry": "h", "line": "| 1 | held row |"}]
+
+    def test_it_is_quoted_with_its_own_date_lab_and_section(self):
+        t = self.render()
+        self.assertEqual(self.cells(t, "Beta")[2:4], ["measured", "2026-11-20, lab B, Fix one: held row: 3 of 3"])
+        self.assertEqual(self.cells(t, "Alpha")[3], "2026-09-26, lab A, A. First section: alpha: ok")
+
+    def test_the_readiness_doc_does_not_answer_for_it(self):
+        self.rec["entries"]["h"]["anchor"] = "RUN 2026-09-26 anchor one"
+        self.assertIn("on 0 HOLD-RECORD.md lines", self.render_fails())
+
+    def test_a_line_under_another_heading_is_not_found(self):
+        self.rec["capabilities"]["Beta"]["measured"][0]["line"] = "Fix two"
+        self.assertIn("on 0 HOLD-RECORD.md lines", self.render_fails())
+
+    def test_a_decision_record_cannot_be_named(self):
+        for doc in ("ADR-0001-one.md", "../HOLD-RECORD.md", "decisions/ADR-0001-one.md", ""):
+            self.rec["entries"]["h"]["doc"] = doc
+            self.assertIn("is not a readable evidence file", self.render_fails(), doc)
+
+    def test_a_missing_file_fails(self):
+        (self.tmp / "HOLD-RECORD.md").unlink()
+        self.assertIn("is not a readable evidence file", self.render_fails())
+
+
 class Barred(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -714,7 +753,7 @@ class RealSources(unittest.TestCase):
 
     def test_counts(self):
         self.assertTrue(self.table.startswith(
-            "Phases: 7 measured, 9 built unmeasured, 8 accepted design, 5 proposed, 2 row.\n"))
+            "Phases: 10 measured, 8 built unmeasured, 7 accepted design, 4 proposed, 2 row.\n"))
 
     def test_no_uncited_readiness_line_is_quoted(self):
         lines = self.readiness.replace("\r\n", "\n").split("\n")
@@ -723,6 +762,8 @@ class RealSources(unittest.TestCase):
         cited = set()
         for cap in self.record["capabilities"].values():
             for m in (cap or {}).get("measured") or []:
+                if self.record["entries"][m["entry"]].get("doc"):
+                    continue  # its index is into the hold record
                 at = entries[m["entry"]][0]
                 for hit in cp.measured_line(lines, at, m["line"]):
                     cited.update(range(hit, hit + 6))

@@ -1,6 +1,6 @@
 # Sample Fleet System: Resources-Sequences (Rs-Sq)
 
-built on OpenDDIL 0.1.161
+built on OpenDDIL 0.1.169
 
 The release and intake exchanges of [Operational-Sequences](../../views/Op-Sq.md), between workloads. The function numbers are those of [Resources-Processes](../../views/Rs-Pr.md). Every arrow into or out of a broker is a topic. The rendered topic names are in [Resources-Connectivity](../../views/Rs-Cn.md).
 

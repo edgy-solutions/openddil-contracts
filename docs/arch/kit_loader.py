@@ -8,6 +8,9 @@ bodies below are the ones the kit held before the seam, unchanged. The additions
 The record on disk keeps its own keys; load_record maps them:
     lanes -> groups, labs -> environments, entries.<key>.lab -> environment,
     capabilities.<name>.severed -> degraded_mode.
+
+An entry may name `doc`, a file beside this loader, and is then read from it instead of the readiness
+doc (doc_lines). Only the files in EVIDENCE_DOCS may be named, so no decision record can be.
 """
 from __future__ import annotations
 
@@ -25,6 +28,7 @@ KEY_NAMES = {"groups": "lanes", "environments": "labs", "environment": "lab", "d
 REGISTER_HEADER = ["ID", "Subject", "Status"]
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SECTIONS = ("lanes", "labs", "entries", "capabilities")
+EVIDENCE_DOCS = ("HOLD-RECORD.md",)  # beside this file; never a decision record
 
 
 def _renamed(mapping: dict, old: str, new: str) -> dict:
@@ -199,6 +203,17 @@ def quote_of(lines: list[str], at: int) -> str:
     return text.replace("**", "").replace("|", "\\|")
 
 
+def doc_lines(entry: dict, readiness_lines: list[str]) -> tuple[list[str] | None, str]:
+    """The lines the entry is read from (None if its file is refused or unreadable), and what to call them."""
+    doc = (entry or {}).get("doc")
+    if doc is None:
+        return readiness_lines, "readiness"
+    if doc not in EVIDENCE_DOCS:
+        return None, str(doc)
+    text = read_text(Path(__file__).resolve().parent / doc)
+    return (None if text is None else text.replace("\r\n", "\n").split("\n")), doc
+
+
 def resolve_entries(record: dict, readiness_lines: list[str]) -> tuple[dict, list[str]]:
     """Entry name to (anchor line index, date, section), and the failures."""
     found, fails = {}, []
@@ -207,20 +222,25 @@ def resolve_entries(record: dict, readiness_lines: list[str]) -> tuple[dict, lis
         if not anchor:
             fails.append(f"entry {key} has no anchor")
             continue
-        hits = [i for i, ln in enumerate(readiness_lines) if anchor in ln]
+        lines, called = doc_lines(entry, readiness_lines)
+        if lines is None:
+            fails.append(f"entry {key}: doc {called!r} is not a readable evidence file beside the loader "
+                         f"({', '.join(EVIDENCE_DOCS)})")
+            continue
+        hits = [i for i, ln in enumerate(lines) if anchor in ln]
         if len(hits) != 1:
-            fails.append(f"entry {key}: anchor {anchor!r} is on {len(hits)} readiness lines, expected one")
+            fails.append(f"entry {key}: anchor {anchor!r} is on {len(hits)} {called} lines, expected one")
             continue
         at = hits[0]
-        date = DATE_RE.search(readiness_lines[at])
+        date = DATE_RE.search(lines[at])
         if not date:
             fails.append(f"entry {key}: the line of anchor {anchor!r} holds no date")
             continue
-        head = next((j for j in range(at, -1, -1) if readiness_lines[j].startswith("## ")), None)
+        head = next((j for j in range(at, -1, -1) if lines[j].startswith("## ")), None)
         if head is None:
             fails.append(f"entry {key}: anchor {anchor!r} has no ## heading above it")
             continue
-        found[key] = (at, date.group(0), readiness_lines[head][3:].split(" — ")[0].strip())
+        found[key] = (at, date.group(0), lines[head][3:].split(" — ")[0].strip())
     return found, fails
 
 
@@ -251,10 +271,11 @@ def resolve_quotes(record: dict, readiness: list[str], entries: dict | None = No
             entry, line = (m or {}).get("entry"), (m or {}).get("line")
             if entry not in entries or not line:
                 continue  # an unknown entry or an unresolved anchor is already a failure
-            hits = measured_line(readiness, entries[entry][0], line)
+            lines, called = doc_lines(record["entries"][entry], readiness)
+            hits = measured_line(lines, entries[entry][0], line)
             if len(hits) != 1:
-                fails.append(f"{name}: entry {entry} line {line!r} is on {len(hits)} readiness lines "
+                fails.append(f"{name}: entry {entry} line {line!r} is on {len(hits)} {called} lines "
                              "from the anchor to the next heading, expected one")
             else:
-                quotes[(name, k)] = quote_of(readiness, hits[0])
+                quotes[(name, k)] = quote_of(lines, hits[0])
     return quotes, fails

@@ -1,6 +1,6 @@
 # Sample Fleet System: Summary-Overview (Sm-Ov)
 
-built on OpenDDIL 0.1.161
+built on OpenDDIL 0.1.169
 
 The architecture of Sample Fleet System, which supports {{slot:mission-thread}}.
 

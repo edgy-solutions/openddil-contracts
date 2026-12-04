@@ -6,8 +6,8 @@ Where each capability in [Strategic-Taxonomy](St-Tx.md) stands, read from the re
 
 | Phase | Meaning |
 |---|---|
-| measured | The readiness doc has an entry for it, with a date and a lab. |
-| built unmeasured | The chart renders it, which may be behind a value that is off by default, and the readiness doc has no entry for it. |
+| measured | The readiness doc or the [hold record](../HOLD-RECORD.md) has an entry for it, with a date and a lab. |
+| built unmeasured | The chart renders it, which may be behind a value that is off by default, and neither record has an entry for it. |
 | accepted design | A decision record accepts it, and the record cites no chart template for it. |
 | proposed | A decision record proposes it or names it as still open. |
 | row | It is only a tracked row in a register, with no decision behind it yet. |

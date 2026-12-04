@@ -1,6 +1,6 @@
 # Sample Fleet System: Operational-Connectivity (Op-Cn)
 
-built on OpenDDIL 0.1.161
+built on OpenDDIL 0.1.169
 
 Who needs what from whom. This view states the needs. The topics and workloads that carry them are in [Resources-Connectivity](../../views/Rs-Cn.md).
 
