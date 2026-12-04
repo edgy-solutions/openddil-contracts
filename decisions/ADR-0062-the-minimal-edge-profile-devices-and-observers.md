@@ -8,15 +8,17 @@
 **PROPOSED — 2026-12-02. Design only. Nothing here is built, nothing is deployed, and nothing has been measured.**
 - Ordered by the project owner 2026-11-15 ("the radar as the always-on node, the controls as visitors"). Drafted
   2026-11-17. Re-framed by the project owner around two actors, devices and observers, and rewritten 2026-11-26.
-  Proposed for ruling 2026-12-02.
+  Proposed for ruling 2026-12-02. The project owner ruled the open questions of §9 on 2026-12-03, except Q5,
+  ruled earlier; the rulings are in §10.
 - Every statement carries one mark:
   - **[accepted]**: an accepted decision record says it, cited;
   - **[proposed]**: this record or a proposed record proposes it, cited where a record does;
   - **[not established]**: nobody has read, measured or decided it.
+  - **[ruled]**: the project owner ruled it on 2026-12-03 (§10); the ADR is still proposed.
 - Record statuses are as read on this repository's main at `a719ca9` and on invincible-agent's master at `74b48f6`.
-- Two rulings of 2026-11-18 stand. Q4 (sign-in at a cut edge) is not ruled, and waits on invincible-agent's realm
-  question, which was due 2026-11-27; no invincible-agent record at `74b48f6` answers it. The longest cut is
-  **seven days**, interim, declared per tier (Q5).
+- Two rulings of 2026-11-18 stand. The longest cut is **seven days**, interim, declared per tier (Q5). Q4
+  (sign-in at a cut edge) has an interim rule since 2026-12-03 (§10); its full answer waits on invincible-agent's
+  realm question, which was due 2026-11-27; no invincible-agent record at `74b48f6` answers it.
 
 ## The question
 
@@ -165,23 +167,71 @@ Each of these exists in the decisions now. None is new here.
 
 ## 9. Questions for the project owner
 
+All ruled. The rulings are in §10.
+
 - **Q-A. Durable storage and compute on a device.** What a device can be assumed to carry: disk for a seven-day
-  buffer, compute for event computations beside its function, and encryption at rest.
+  buffer, compute for event computations beside its function, and encryption at rest. Ruled 2026-12-03 (§10).
 - **Q-B. Co-on frequency.** How often a device and an observer are on at the same time, and for how long. It sets
-  whether queued commands and courier paths are the normal case or the exception.
+  whether queued commands and courier paths are the normal case or the exception. Ruled 2026-12-03 (§10).
 - **Q-C. The shared link.** Do devices and observers share one link to the tier, or do they have separate links? A
-  shared link means a cut takes both at once.
+  shared link means a cut takes both at once. Ruled 2026-12-03 (§10).
 - **Q-D. The health and config interface.** What a device exposes for its health and for its configuration, and who
-  may write its configuration while it's cut.
-- **Q-E. "ADR-0053 interest."** What it means (§4).
+  may write its configuration while it's cut. Ruled 2026-12-03 (§10).
+- **Q-E. "ADR-0053 interest."** What it means (§4). Ruled 2026-12-03 (§10).
 
 Carried from the 2026-11-17 draft:
-- **Q1.** One always-on node at an edge, or a role any node can take. Still open.
-- **Q2.** Do observers ever become residents at an edge? Still open.
-- **Q3.** A local read at the edge. Now the replica of §2. Still open.
-- **Q4.** Sign-in at a cut edge, with keys held locally. Not ruled; waits on invincible-agent (§8).
+- **Q1.** One always-on node at an edge, or a role any node can take. Ruled 2026-12-03 (§10).
+- **Q2.** Do observers ever become residents at an edge? Ruled 2026-12-03 (§10).
+- **Q3.** A local read at the edge. Now the replica of §2. Ruled 2026-12-03 (§10).
+- **Q4.** Sign-in at a cut edge, with keys held locally. An interim rule, 2026-12-03 (§10); the full answer still
+  waits on invincible-agent (§8).
 - **Q5.** The longest cut. Ruled 2026-11-18, interim: seven days, declared per tier (Appendix).
-- **Q6.** Does ADR-0055 §1a cover the tier identity the stamp takes from the environment (Appendix, F2)? Still open.
+- **Q6.** Does ADR-0055 §1a cover the tier identity the stamp takes from the environment (Appendix, F2)? Ruled
+  2026-12-03 (§10).
+
+## 10. The rulings of 2026-12-03
+
+The project owner ruled each question in §9 on 2026-12-03. Each ruling below is **[ruled]**. Where it settles a
+statement marked [not established] above, that statement is read as ruled here; the text above is left as it was
+proposed.
+
+**The design consequence.** What a device carries, whether an observer is intermittent or always on, and whether an
+observer is resident or visiting are **declared properties**, of the device or of the observer. The profile assumes
+none of them.
+
+- **Q-A. Declared per device.** Each device's profile declares what it carries: disk for its buffer, compute for
+  events beside its function, and encryption at rest. A device that declares none of them falls back to the tier: its
+  buffer and replica are held there, and what a cut loses on it is counted and declared, never silent.
+- **Q-B. Designed for "rarely", declared per observer.** The design takes the worst case, a device and an observer
+  rarely on together, so queued commands and hand-carried records are the normal path. An observer is declared as
+  **intermittent** (a laptop, for example) or **always on** (a server, for example); this is not assumed.
+  - **One known case, recorded:** an observer must be on to power up and configure a device, so the two are always on
+    together there. That case is not the norm.
+- **Q-C. One shared link.** The design assumes devices and observers share one link to the tier, so a cut takes both
+  at once, until a deployment declares separate links.
+- **Q-D. A configuration change is a command, by default.** It is refused, or queued with an expiry, declared per
+  command kind (§3).
+  - **A declared exception:** a device may declare that an observer present at it configures it directly, as in the
+    power-up case of Q-B. How that observer signs in while the edge is cut still depends on Q4.
+  - **Health is sent as records the device writes,** such as heartbeats and drop counts, not read from it live.
+- **Q-E. The reading of §4 is right.** An observer declares interest in a set of devices; two observers who read one
+  device differently show a disagreement, surfaced and not resolved, as ADR-0053 does for two sources.
+- **Q1. A fixed always-on node.** An edge that clusters has a fixed node that is always on, and Postgres, Redpanda or
+  Restate cluster only among nodes that are always on together (§5). An edge with no such node runs as devices and
+  observers only.
+  - **Later, not designed here:** failover to a declared backup node.
+- **Q2. Built against visiting observers, with residents allowed when declared.** The design takes observers as
+  visitors. Resident observers do exist (the power-up case of Q-B is one), and one is allowed when it is declared. A
+  resident observer holds copies only if its equipment is also declared as a tier node. Otherwise it reads like any
+  other observer.
+- **Q3. The device's replica settles the local read.** The bounded replica of §2: the device's own records, to a
+  declared depth, never the only copy. No wider edge-local read (ADR-0031 §2.1's option) is designed.
+- **Q4. An interim rule, until invincible-agent answers its realm question (§8).** At a cut edge nobody new signs in,
+  and a session signed in before the cut runs to the SSO maximum (ADR-0045, accepted). This is what the system does
+  today.
+- **Q6. Yes: the tier identity is declared.** ADR-0055 §1a covers the tier identity the stamp takes from the pod's
+  environment. A default is not a declaration, so each tier declares its identity, and the stamp refuses to start when
+  it is absent. The declared value is the chart's work, and is not built.
 
 ## Related
 
