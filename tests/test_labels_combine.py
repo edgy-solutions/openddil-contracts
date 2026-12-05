@@ -82,3 +82,19 @@ def test_one_source_is_declared_from_row(dims):
     d = FIRST.declaration
     assert declared_from_two_rows("ATL", ["BDR"], dims, None, d) == declared_from_row("ATL", ["BDR"], dims)
     assert declared_from_two_rows("ATL", ["BDR"], None, dims, d) == declared_from_row("ATL", ["BDR"], dims)
+
+
+def _canonical(res):
+    if isinstance(res, Stamped):
+        return ("stamped", res.label_key, json.dumps(res.body, sort_keys=True, separators=(",", ":")).encode())
+    return ("nokey", res)
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
+def test_no_site_declaration_stamps_byte_equal_to_the_single_source_stamp(case):
+    """With no site declaration, the combine changes nothing: the stamp is the single-source stamp, key and body bytes."""
+    pol = POLICIES[case["policy"]]
+    orig, rel, asset = case["originator_nation"], case["releasable_to"], case["asset_dims"]
+    combined = stamp(declared_from_two_rows(orig, rel, asset, None, pol.declaration), pol, life=None)
+    single = stamp(declared_from_row(orig, rel, asset), pol, life=None)
+    assert _canonical(combined) == _canonical(single)
