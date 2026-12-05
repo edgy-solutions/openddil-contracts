@@ -8,6 +8,9 @@ layered in that order, and the readiness doc beside the chart, into docs/arch/sp
 Usage:
     python docs/arch/tools/refresh_specimen.py
 
+Run it whenever the chart pin (HELM_REF in .github/workflows/check-views.yml) is bumped,
+against the pinned commit, and commit the result with the bump.
+
 Takes no arguments. Inputs come from the environment:
     OPENDDIL_REPOS   directory holding openddil-helm (default: the directory
                      that holds this repository)
@@ -48,10 +51,11 @@ def missing_input() -> str | None:
 
 
 def render_profile(profile: str, out: Path) -> subprocess.CompletedProcess:
-    cmd = [sys.executable, str(HERE / "render_profile.py"), "--profile", profile,
-           "--out", str(out), "--chart", str(CHART), "--release", RELEASE,
+    cmd = [sys.executable, "-m", "arch_kit", "--config", str(ARCH / "arch-kit.yaml"), "render_profile",
+           "--profile", profile, "--out", str(out), "--chart", str(CHART), "--release", RELEASE,
            "--values", str(TIER_NODE), "--values", str(TWIN)]
-    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    env = {**os.environ, "PYTHONPATH": os.environ.get("ARCH_KIT", "")}
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", env=env)
 
 
 def render_all(root: Path) -> str | None:
