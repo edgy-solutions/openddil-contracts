@@ -15,10 +15,13 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import kit_path  # noqa: E402,F401
 import check_export  # noqa: E402
+import declared  # noqa: E402
 import capability_phases  # noqa: E402
 import check_views  # noqa: E402
 import render_profile as rp  # noqa: E402
@@ -30,6 +33,9 @@ CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline
        "img-src data:; font-src data:")
 PROV = ('<div class="provenance" data-provenance><p data-prov="chart">Chart: demo 1.2.3</p>'
         '<p data-prov="digest">Bundle digest: sha256:' + "ab" * 32 + ' <span>of the values files read, in order: a.yaml</span></p>'
+        '<p data-prov="chart-commit">Chart commit: ' + "c" * 40 + '</p>'
+        '<p data-prov="bundle-commit">Bundle commit: ' + "b" * 40 + '</p>'
+        '<p data-prov="kit">Kit: ' + "d" * 40 + '</p>'
         '<p data-prov="date">Generated: 2026-01-02</p>'
         '<p data-prov="declared">Declared, not measured: this export reads the views.</p></div>')
 SVG = '<figure class="diagram"><svg id="d" xmlns="http://www.w3.org/2000/svg"><text>a</text></svg></figure>'
@@ -84,6 +90,11 @@ def good(views=None, diagrams=FENCES, prov=PROV, decl=None, front=""):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        # The declaration is public, which makes check_export require --relabel. These tests exercise the checks
+        # that run without a relabel list, so they run as a private portal; the kit's tests cover the public rule.
+        audience = mock.patch.object(declared, "portal_audience", return_value="private")
+        audience.start()
+        self.addCleanup(audience.stop)
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(self.tmp, True))
         (self.tmp / "barred.txt").write_text(BARRED, encoding="utf-8")
@@ -188,7 +199,7 @@ class Red(Base):
 
     def test_3_provenance_missing_block_part_or_disagreement(self):
         self.fails(good().replace(PROV, "", 1), "provenance")
-        for part in ("chart", "digest", "date", "declared"):
+        for part in ("chart", "digest", "chart-commit", "bundle-commit", "kit", "date", "declared"):
             doc = re.sub(rf'<p data-prov="{part}">.*?</p>', "", good(), count=1)
             err = self.fails(doc, "provenance")
             self.assertIn(f"lacks the {part} part", err)

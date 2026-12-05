@@ -21,7 +21,7 @@ This is a framework description. A deployment fills the `{{slot:name}}` placehol
 
 ## How to read the marks
 
-Every view has a Sources table with a Decision and an Evidence column. In every view but St-Rm-P, both copy the words of the decision record they cite, with one exception. When the cited record's status line says design only, plan only or nothing built, the Evidence cell says `Status line` and the value is read from the record when the view is rendered ([`tools/marks.py`](tools/marks.py)). So every view that cites a record shows the same Evidence for it, and a change to the status line changes all of them together. The marks were not re-verified against a running system, and a status line can lag the code.
+Every view has a Sources table with a Decision and an Evidence column. In every view but St-Rm-P, both copy the words of the decision record they cite, with one exception. When the cited record's status line says design only, plan only or nothing built, the Evidence cell says `Status line` and the value is read from the record when the view is rendered (`marks.py` in the export kit). So every view that cites a record shows the same Evidence for it, and a change to the status line changes all of them together. The marks were not re-verified against a running system, and a status line can lag the code.
 
 | Decision | Meaning |
 |---|---|
@@ -53,6 +53,10 @@ Every view has a Sources table with a Decision and an Evidence column. In every 
 ## Models and diagrams
 
 [`model/openddil.sysml`](model/openddil.sysml) holds the structure in SysML v2 textual notation. A view pulls a package in with a `<!-- model: Package -->` marker, and the renderer inlines it. GitHub does not render SysML, so anything meant to be looked at as a picture is Mermaid in the view. On 2026-11-02 the file parsed with every name resolved under OMG's SysML v2 pilot implementation 0.63.1. [`sysml-model.yml`](../../.github/workflows/sysml-model.yml) repeats that parse on any change under `model/`, with the parser pinned, and also requires the parser to refuse a copy with a syntax fault and a copy with an unresolved reference.
+
+## Where the tools live
+
+The tools are [arch-kit](https://github.com/edgy-solutions/arch-kit), pinned in `.github/workflows/check-views.yml` and `.github/workflows/sysml-model.yml` to its tag `v0.4.0` (commit `30d74ce99b42e99c65a2d0246617e5889a710c80`). The commands below name `docs/arch/tools/<tool>.py`, which is where the tools were before they moved. Today the same tool is `arch-kit --config docs/arch/arch-kit.yaml <tool>`, run from the repository root with the kit installed (`pip install` of a kit checkout). `docs/arch/tools/` keeps only this repository's tests and their data, its sample lists, `kit_path.py` and `refresh_specimen.py`; the tests need `ARCH_KIT` set to a kit checkout. When a pull request moves the pin, the golden job builds the export twice, with the kit at the base's pin and with the kit at the new pin, and `docs/arch/golden-allow.txt` names every difference, with its reason (`scripts/golden.sh`, `scripts/golden_compare.py`). A list that holds any line starts with `# pins: OLD NEW`, the two commits it was written for, so it can't be carried to the next pin change. A line can name a whole page, the front page's relabel sentence (`data-relabel`), `break-hints`: the page may differ by `<wbr>`, by how the nowrap spans (`class="nb"`) split a token around them, and by the `min-width` of its table headers, and by nothing else; or `input-commits`: the page may differ by its `Chart commit`, `Bundle commit` and `Kit` provenance lines. An element line may name the page `*`, every page.
 
 ## Running the tools
 

@@ -10,6 +10,21 @@ yet: what each tier's UI shows of work owned by iagent, and what it shows of the
 intake kind that names its release record. Ordered by the project owner on 2026-11-14, after iagent's architect's
 answers of that date. Those answers are an unchecked draft, so the kind's fields and versions are provisional until
 iagent's checked copy is placed and its completion contract (due 2026-11-27) is merged.
+**Amendment ACCEPTED, ruled by the project owner 2026-11-23 (proposed 2026-11-22; §3.2, §3.3, §9 3a checks 1 and 5,
+§10):** `GET /reports/tier` lists the episodes filed at the viewer's tier and at the tiers below it, each row naming
+its owning tier, under the existing label rule. "Below" is the tier's own children and their children: a region does not
+see another region's edges, and an edge does not see its region. Closed episodes go up to the region and the hub by
+the chart's path in §10.
+**Amendment ACCEPTED, ruled by the project owner 2026-11-26 (proposed 2026-11-26; §4, §9 3a check 7):**
+`/egress/cases` is scoped by the PEP's existing label rule, applied to two labels: the asset's, which decide whether
+its cases are listed at all, and the action row's, which decide whether a case's disposition is shown or withheld. The
+labels are stripped from the response. The disposition is the latest action; if the viewer may not see it, the case
+draws "disposition withheld".
+**Amendment ACCEPTED, ruled by the project owner 2026-11-27 (proposed 2026-11-27; §3.3, §4, §9 3a checks 4 and
+7):** `GET /reports/mine` is scoped by the PEP's existing label rule as well as by the filer's subject. A filing the
+rule does not admit is counted, never listed: the response says how many of the viewer's reports are withheld. On both
+report routes, an action or completion row the rule does not admit draws "withheld" in its place. On `/egress/cases`,
+a withheld disposition is declared on its own case, and the response carries no separate count.
 **Builds on:** ADR-0058 §3 (cortex owns task and approval shapes; OpenDDIL owns record, finding and indicator) and
 §6; ADR-0046 (decision 1: OpenDDIL holds no workflow state; decision 2 and §5.4: per-tier instances and owning-tier
 intake are the design; §6: delegation); ADR-0051 (§1 and its first slice: a closed episode is kept, and projected at the
@@ -32,8 +47,8 @@ Three slices. Each ships on its own, with its own checks (§9).
   ledger and the intake records. Severed states are named: "queued for send", "sent, awaiting reply".
 - **Closed episodes are projected** to a table at the tier, ADR-0051's `failure_episodes` (its first slice, item 2).
   The filer is read from the episode's sources. The egress ledger is unchanged: it stays a record of deliveries.
-- **A supervisor's reports at the tier:** every episode filed at the tier, scoped by the PEP's existing label rule for
-  that viewer.
+- **A supervisor's reports at the tier:** every episode filed at the tier and at the tiers below it, each naming its
+  owning tier, scoped by the PEP's existing label rule for that viewer (amended 2026-11-22, ruled 2026-11-23).
 - **The disposition on the asset's card** at the tier that reported it.
 - **The OpenDDIL sources of the maintainer's day:** my reports, and due and recommended items (advisory).
 - The states iagent owns (proposed, approved) are named "read in 3b" in this slice, never drawn as pending.
@@ -293,6 +308,14 @@ OpenDDIL's side to them.
 - **Closed episodes are projected** (ADR-0051's first slice, item 2): a `failure_episodes` table at the tier, keyed
   `(episode_id, detected_at)`, with `asset_id`, `component`, `fault_code`, `detected_at`, `cleared_at`, `cleared_by`,
   `resolution`, `sources` (with each `reported_by`), `baseline_id`, `mod_compliance` and the labels. Atlas migration.
+  - **The owning tier** (amended 2026-11-22, ruled 2026-11-23). The table carries `edge_id` and `region_id`, as every
+    per-asset read-model table does (ADR-0022 constraint 1). The projector writes them from the close record's own tier
+    block, explicitly, never from a column default (constraint 2). The tier that wrote the close is the episode's
+    owning tier.
+    - A close record without a tier block is refused, counted and named. It is never written with a default tier.
+    - A tier's table holds its own closes and the closes of the tiers below it, each row as its owning tier wrote it.
+      A parent never merges a child's row into its own (ADR-0042 §3, ADR-0040).
+    - A child's close records reach its region and the hub by the chart's path (§10), not designed here.
   - cm-service emits one record per close, on a topic of its own. The `asset-cm-state` wire shape does not change
     (finding 3).
   - The projector writes it idempotently on the key. A replay writes no second row.
@@ -328,11 +351,32 @@ OpenDDIL's side to them.
 ### 3.3 The routes
 
 - `GET /reports/mine` on the PEP. It reads the viewer's subject from the session and returns the timeline rows above.
-  The filer's own subject is the only filter.
-- **`GET /reports/tier`, a supervisor's reports at the tier.** Every episode filed at the tier, open and closed, with
-  the same timeline. It is scoped by the PEP: the viewer's role must be supervisor (finding 8), and the PEP's existing
-  label rule for that viewer decides which episodes come back. Any other role gets `403` with the named state "reports
-  at this tier are for a supervisor". Nothing from another tier is listed.
+  - ~~The filer's own subject is the only filter.~~ (amended 2026-11-27, accepted) Two filters apply. The filer's
+    subject selects the episodes, and the PEP's existing label rule for that viewer decides which of them come back,
+    as on `/reports/tier`. ADR-0029 §1 (accepted) gives a viewer's own filings no exemption.
+  - The case it covers: a filer whose nations narrow after filing, or whose episode's labels are restamped from the
+    asset's record (§3.2), no longer sees that asset. The episode's asset id, component and fault code are asset data.
+  - **A filing the rule does not admit is counted, never listed.** The response carries `withheld`, the number of the
+    viewer's own episodes the rule does not admit. No field of a withheld episode is returned, not even its time.
+  - The pane draws "N of your reports withheld". The empty state "no reports filed by you" is drawn only when the
+    viewer filed none; it is never drawn over withheld filings.
+  - The count is a declared absence (ADR-0058 §2a), as the egress pane counts its withholds. It counts only the
+    viewer's own acts. iagent's position that a withheld task draws no count (§2a's table) covers iagent's tasks,
+    not OpenDDIL's records.
+  - The project owner ruled this on 2026-11-27: the count stays. It counts only the viewer's own filings, which they
+    know they made. Without it, a report they filed would vanish with no explanation.
+- **The states inside a listed episode, on both routes** (amended 2026-11-27, accepted). An action row or a
+  completion row the rule does not admit draws "disposition withheld" or "work record withheld" in its place, with no
+  option, stage, reason or time. It is never drawn as "no disposition" or as "no source".
+- **`GET /reports/tier`, a supervisor's reports at the tier and below** (amended 2026-11-22, ruled 2026-11-23). Every
+  episode filed at the viewer's tier or at a tier below it, open and closed, with the same timeline.
+  - "Below" is the children of this tier, and their children, as ADR-0022 constraint 3 reads a rollup. A region lists
+    its own episodes and its edges'. An edge lists its own.
+  - Each row names its owning tier, from the row's `edge_id` and `region_id`.
+  - It is scoped by the PEP: the viewer's role must be supervisor (finding 8), and the PEP's existing label rule for
+    that viewer decides which episodes come back. The rule applies to every row, whatever its owning tier.
+  - Any other role gets `403` with the named state "reports at this tier are for a supervisor".
+  - An episode from a sibling tier, or from a tier above the viewer's, is not listed.
 - The PEP reads store rows through shapes. One shape per tier on `failure_episodes` serves both routes, filtered in the
   PEP; the number of shapes does not grow with viewers.
 
@@ -348,6 +392,27 @@ OpenDDIL's side to them.
   disposition".
 - **At the edge it needs the route change (3c).** Until then, the action is admitted at the hub only (finding 6), and
   the edge's card names it: "disposition held at the hub".
+- **The label rule, by two labels** (amended 2026-11-26, accepted). Since 3a the route returns intake rows, and an
+  intake row is labelled (finding 5). Finding 4 read the route before that, when it returned only ledger rows. The
+  route is therefore scoped by the PEP's existing label rule for the viewer, as every read of a labelled record is
+  (ADR-0029 §1). The filter is the PEP's, and it carries the one decision for that viewer. The card does not repeat it
+  (ADR-0058 §2a).
+  - **The asset's labels decide the list.** They are read from the asset's record, as an episode's are (§3.2). A viewer
+    the rule does not admit to the asset gets an empty list. That response is the same as for an asset with no cases,
+    and nothing in it says whether the asset has cases. This covers the ledger fields too, such as the fault code and
+    the component: they are asset data.
+  - **The action row's labels decide the disposition.** They are the `originator_nation` and `releasable_to` of the
+    action's `intake_records` row. The latest action is chosen first, from all of the case's action rows. If the rule
+    does not admit it, the case draws "disposition withheld", with no option, stage, reason or time. It is never
+    "no disposition", and never an earlier action the viewer may see, drawn as if it were the latest. The project
+    owner ruled this on 2026-11-26: the disposition is the latest action, and if the viewer may not see it, the case
+    draws "disposition withheld".
+  - ~~**Withheld dispositions are counted** in the response, as the egress pane counts its withholds (ADR-0058 §2a).~~
+    **Withheld dispositions are declared on their cases** (amended 2026-11-27, accepted). Each withheld case carries
+    the state "withheld", so the case itself names the absence, and the response needs no separate count. The PEP
+    records the number withheld in its decision log. A withheld disposition is a declared absence, never an empty
+    value.
+  - **The labels are stripped from the response.** They are read to filter, and are not returned.
 
 ## 5. The maintainer's day: four sources, each with its owner
 
@@ -426,6 +491,8 @@ Each is a test a named workflow runs. A slice merges on its own checks.
      other nation.
    - Red: a line without `detected_at_ns` is refused and counted, not written. A line whose asset's labels were never
      exported is refused, not loaded unlabelled.
+   - **The owning tier:** a close record's `edge_id` and `region_id` are written to its row as the record carries
+     them. Red: a close record without a tier block is refused and counted, not written with a default.
    - The published `asset-cm-state` payload is byte-equal to a golden payload taken before the change.
 2. **No task state, ledger unchanged.** With a store fake that raises on any write, `GET /reports/mine` and
    `GET /reports/tier` succeed.
@@ -445,11 +512,21 @@ Each is a test a named workflow runs. A slice merges on its own checks.
    - An episode with two sources lists for both filers.
    - A viewer in no episode's sources gets an empty list, with the state "no reports filed by you".
    - Two episodes sharing an id join their ledger rows by interval; a row that fits neither is listed as unmatched.
-5. **A supervisor's reports at the tier.**
+   - **The label rule** (amended 2026-11-27, accepted). The viewer holds a nation the planted rows do not admit.
+     - Red: an episode the viewer filed, whose labels the viewer lacks, is absent from the list, and `withheld` is 1.
+       No field of it appears anywhere in the response.
+     - Red: a viewer whose every filing is withheld gets "N of your reports withheld", not "no reports filed by you".
+     - Red: on a listed episode, an action row whose labels the viewer lacks draws "disposition withheld", and a
+       completion row whose labels the viewer lacks draws "work record withheld". Both carry no option, stage,
+       reason or time. The same holds on `GET /reports/tier`.
+5. **A supervisor's reports at the tier and below** (amended 2026-11-22, ruled 2026-11-23).
    - A supervisor sees every episode at the tier that the PEP's label rule admits.
    - A planted episode with a label the supervisor lacks is absent.
    - An edge-operator gets `403` with the named state.
-   - An episode from another tier is absent.
+   - At a region, an episode filed at one of its edges is listed, and its row names that edge as its owning tier.
+   - A planted episode at one of its edges, with a label the supervisor lacks, is absent.
+   - An episode from a sibling tier (another region, or another region's edge) is absent.
+   - At an edge, an episode filed at its region is absent.
 6. **The case join uses `case_ref` only.** An action whose key starts with a case id, but whose kind declares no
    `case_ref`, is not joined.
 7. **The disposition.**
@@ -457,6 +534,14 @@ Each is a test a named workflow runs. A slice merges on its own checks.
    - A refused one draws "refused" with its reason.
    - A case with no action draws nothing, and the absence is named.
    - At the edge, the card reads "disposition held at the hub".
+   - **The label rule** (amended 2026-11-26, accepted). The viewer holds a nation the planted rows do not admit.
+     - Red: a planted case on an asset whose labels the viewer lacks is absent. The response is the same as for an
+       asset with no cases.
+     - Red: a planted action whose labels the viewer lacks, on a case of an asset the viewer may see, makes that case
+       draw "disposition withheld". ~~The withheld count is 1~~ Exactly one case draws it, the decision log records
+       one withheld (amended 2026-11-27, accepted), and the action's option, stage, reason and time are absent.
+     - Red: when that withheld action is the latest, an earlier action the viewer may see is not drawn in its place.
+     - No response carries `originator_nation` or `releasable_to`.
 8. **Shapes do not grow with viewers.** Twenty viewers on `GET /reports/mine` open no more shapes than one.
 
 ### 3b
@@ -504,6 +589,9 @@ Each is a test a named workflow runs. A slice merges on its own checks.
   - 3b: `iagent.bffUrl`, `iagent.personToken.confirmed`, `iagent.sealed` and the cortex base per tier;
   - 3c: the egress, intake and assembler at every tier, each with its own route and `intake_records`;
   - 3c: the one-door test.
+  - 3a: the path that carries closed episodes up to the region and the hub, so that a parent's `failure_episodes`
+    holds its children's rows (ruled 2026-11-23; designed in openddil-helm's roll 43, under ADR-0042 custody). Until
+    it lands, a tier's list holds only its own episodes, and the pane names that.
 - **Operations:** the deployments' routes and credentials per tier, at a roll; setting the hold and the seal only on
   iagent's word for that tier.
 
