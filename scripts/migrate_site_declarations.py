@@ -24,6 +24,27 @@ named: what was done, what was not attempted. Nothing retries a refusal, and
 nothing rolls back a loaded declaration: a person withdraws one through the
 door, with a reason.
 
+NATION ONLY. No default states a data rights holder, so nothing here writes
+`dims`, and never an empty set. plan refuses when a tier's active label policy
+declares a second dimension: the door would refuse every entity declaration.
+The order is: load under the nation-only policy, supersede with `dims` through
+the door, run the census, then activate.
+
+THE SUBJECT MUST SEE EVERYTHING. What is loaded already is read from the PEP's
+answer, and the PEP hides the rows the session's subject is not admitted to: by
+nation, and by label key with the key filter on. A hidden declaration would
+read as not loaded and be posted again. So plan, and load before its first
+post, compare each PEP's answer with the stores and refuse a difference. Run
+the script before the key filter goes on.
+
+AFTER A HALT, RUN plan AND predict AGAIN WITH THE SAME --out. Each load writes
+load-log-<the plan's SHA-256>.json before its first post and around each one. A
+plan that has posted anything is never loaded again (plan_already_loaded). A
+post with no answer, or a 5xx, counts as posted until a person settles it
+(load_post_unknown). plan waits for what an earlier load posted to show
+(loaded_not_yet_visible). load refuses when a PEP's answer no longer matches the
+plan (plan_out_of_date). A new --out folder has only that last check.
+
 THE CLUSTER GUARD runs first in every step that reads the cluster: the
 chart's scripts/lib/require-cluster.sh. Its exit 78 is a halt. Every kubectl
 call is then pinned to the context it asserted.
@@ -374,9 +395,40 @@ def sha256_file(path: pathlib.Path) -> str:
 
 def canonical(d: dict) -> str:
     """What makes two declarations the same statement: kind, scope, match,
-    asset, labels. Not the owner, not the date, not the reason."""
+    asset, labels. Not the owner, not the date, not the reason, and not
+    `dims`: a person adds those later by superseding. A plan run after that
+    must find the declaration, or load would post a nation-only copy beside
+    it, and two that disagree give no stamp."""
     keep = {k: d.get(k) for k in ("kind", "scope", "match", "asset_id", "labels")}
+    if isinstance(keep["labels"], dict):
+        keep["labels"] = {k: v for k, v in keep["labels"].items() if k != "dims"}
     return json.dumps(keep, sort_keys=True, separators=(",", ":"))
+
+
+def needs_value(decls: list[dict]) -> dict[str, list[str]]:
+    """The planned declarations with no value for a second dimension, which
+    is every site and rule declaration: the rows census_label_dims.py lists as
+    no_value once they are loaded. Split by what a person does about each.
+
+    entity   supersede it with `dims` before activation
+    refused  the door refuses `dims` there (dims_not_carried), because that
+             writer carries no label body; no value can be stated today
+    """
+    out: dict[str, list[str]] = {"entity": [], "refused": []}
+    for d in decls:
+        if d["kind"] == "exemption":
+            continue
+        only_entity = (d.get("scope") or {}).get("records") == ["entity"]
+        out["entity" if only_entity else "refused"].append(d["replaces"])
+    return out
+
+
+def needs_value_lines(nv: dict[str, list[str]]) -> list[str]:
+    lines = [f"- to supersede with `dims`: {len(nv['entity'])}"]
+    lines += [f"  - {x}" for x in nv["entity"]]
+    lines += ["- no value can be stated (the door refuses `dims` for these "
+              f"records): {len(nv['refused'])}"]
+    return lines + [f"  - {x}" for x in nv["refused"]]
 
 
 def build_prediction(plan: dict, plan_sha: str, census_sha: str) -> dict:
@@ -406,6 +458,7 @@ def build_prediction(plan: dict, plan_sha: str, census_sha: str) -> dict:
                 for p in plan["for_person"]],
         },
         "owed": plan["owed"],
+        "needs_value_before_activation": plan["needs_value_before_activation"],
     }
 
 
@@ -431,6 +484,8 @@ def prediction_md(pred: dict) -> str:
         f"{len(am['requires_declared_first'])}",
     ]
     lines += [f"  - {x}" for x in am["if_not_declared"]] or []
+    lines += ["", "## Before a policy with a second dimension is activated", ""]
+    lines += needs_value_lines(pred["needs_value_before_activation"])
     lines += ["", "## Owed by others", ""]
     lines += [f"- {o['what']}: {o['why']}" for o in pred["owed"]] or ["- none"]
     return "\n".join(lines) + "\n"
@@ -527,6 +582,60 @@ def require_increment(kube: Kube, store_pods: list[str]) -> None:
                       + ", ".join(missing))
 
 
+# One row per dimension of the active policy other than nation, or one row
+# with no name. label_policy_held comes before site_declaration in the store's
+# migrations, so a store without it is refused, not read as nation-only.
+ACTIVE_DIMS = ("SELECT h.policy_id, d ->> 'name' FROM label_policy_held h "
+               "LEFT JOIN LATERAL jsonb_array_elements(h.declaration -> 'dimensions') d "
+               "ON lower(d ->> 'name') <> 'nation' WHERE h.active ORDER BY 1, 2")
+
+
+def require_nation_only(kube: Kube, store_pods: list[str]) -> None:
+    for pod in store_pods:
+        if kube.psql(pod, "SELECT to_regclass('public.label_policy_held') "
+                          "IS NOT NULL").strip() != "t":
+            raise Refusal(f"no label_policy_held table at {pod}: the active "
+                          "label policy cannot be read")
+        rows = [r.split("\t") for r in kube.psql(pod, ACTIVE_DIMS).splitlines() if r]
+        extra = sorted(r[1] for r in rows if len(r) > 1 and r[1])
+        if extra:
+            raise Refusal(
+                f"the active label policy {rows[0][0]} at {pod} declares "
+                f"{', '.join(extra)}; no default states a value for it. Load "
+                "under the nation-only policy first", {"store": pod})
+
+
+ACTIVE_IDS = ("SELECT owning_tier, declaration_id FROM site_declaration "
+              "WHERE status = 'active' ORDER BY 1, 2")
+
+
+def require_all_visible(kube: Kube, store_pods: list[str], peps: dict[str, dict]) -> None:
+    """Every active declaration a store holds for a PEP's own tier must be in
+    that PEP's answer. A store is read as it stands: a row on its way to the
+    PEP, or a withdrawal on its way to a store, refuses too, and running again
+    is the answer. The refusal carries tiers and counts, never an id."""
+    held: dict[str, set[str]] = {}
+    for pod in store_pods:
+        for line in kube.psql(pod, ACTIVE_IDS).splitlines():
+            if line:
+                tier, did = line.split("	")
+                held.setdefault(tier, set()).add(did)
+    withheld = {}
+    for url, desc in peps.items():
+        tier = desc.get("owning_tier")
+        if not tier:
+            raise Refusal(f"{url}: the answer names no owning_tier")
+        shown = {d.get("declaration_id") for d in desc.get("declarations") or []
+                 if d.get("status") == "active"}
+        n = len(held.get(tier, set()) - shown)
+        if n:
+            withheld[url] = {"tier": tier, "count": n}
+    if withheld:
+        raise Refusal("declarations_withheld_from_subject: " + ", ".join(
+            f"tier {w['tier']}: {w['count']}" for w in withheld.values()),
+            {"withheld": withheld})
+
+
 class Pep:
     def __init__(self, url: str, session_file: pathlib.Path, ca: str | None):
         self.url = url.rstrip("/")
@@ -584,9 +693,46 @@ def route(decls: list[dict], peps: dict[str, dict]) -> None:
             d["door"] = by_edge[d["door_edge"]]
         else:
             raise Refusal(f"{d['replaces']}: no PEP serves edge {d['door_edge']}")
-        active = {canonical(x) for x in peps[d["door"]].get("declarations") or []
-                  if x.get("status") == "active"}
-        d["already_active"] = canonical(d) in active
+        d["already_active"] = canonical(d) in active_statements(peps[d["door"]])
+
+
+def active_statements(desc: dict) -> set[str]:
+    return {canonical(x) for x in desc.get("declarations") or [] if x.get("status") == "active"}
+
+
+def load_logs(out: pathlib.Path) -> dict[str, dict]:
+    """Every load's log in the folder, by file name. One per plan, kept."""
+    logs = {}
+    for p in sorted(out.glob("load-log-*.json")):
+        try:
+            log = json.loads(p.read_text(encoding="utf-8"))
+            ok = (isinstance(log["plan_sha256"], str) and isinstance(log["unknown"], list)
+                  and all(x["declaration_id"] for x in log["loaded"]))
+        except (ValueError, KeyError, TypeError):
+            ok = False
+        if not ok:
+            raise Refusal(f"{p.name} is not a load log this script can read")
+        logs[p.name] = log
+    return logs
+
+
+def require_loaded_visible(out: pathlib.Path, peps: dict[str, dict]) -> None:
+    """What an earlier load posted must be in a PEP's answer, active or
+    withdrawn, before a new plan is made from those answers."""
+    logs = load_logs(out)
+    unsettled = sorted(n for n, log in logs.items() if log["unknown"])
+    if unsettled:
+        raise Refusal(
+            "load_post_unknown: a post in " + ", ".join(unsettled) + " has no answer. A "
+            "person finds out whether it was stored. If it was, they move the entry to "
+            "`loaded` with its declaration_id; if not, they remove it from `unknown`")
+    shown = {d.get("declaration_id") for desc in peps.values()
+             for d in desc.get("declarations") or []}
+    late = [x["replaces"] for log in logs.values() for x in log["loaded"]
+            if x["declaration_id"] not in shown]
+    if late:
+        raise Refusal("loaded_not_yet_visible: an earlier load posted these and no PEP "
+                      "answers with them yet. Run plan again later", {"replaces": late})
 
 
 # --------------------------------------------------------------------------
@@ -598,6 +744,15 @@ def _write(out: pathlib.Path, name: str, obj) -> pathlib.Path:
     text = obj if isinstance(obj, str) else json.dumps(obj, indent=2, sort_keys=True) + "\n"
     path.write_text(text, encoding="utf-8")
     print(f"wrote {path}")
+    return path
+
+
+def _write_log(out: pathlib.Path, log: dict) -> pathlib.Path:
+    """Replaced whole, so a run that dies while writing leaves the last one."""
+    path = out / f"load-log-{log['plan_sha256']}.json"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(log, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
     return path
 
 
@@ -617,7 +772,10 @@ def step_plan(args) -> int:
     if not store_pods:
         raise Refusal("no tier store pods found")
     require_increment(kube, store_pods)
+    require_nation_only(kube, store_pods)
     peps = {u: p.describe() for u, p in _peps(args).items()}
+    require_all_visible(kube, store_pods, peps)
+    require_loaded_visible(pathlib.Path(args.out), peps)
 
     rel_doc = {}
     if found["ontology_pods"]:
@@ -654,8 +812,10 @@ def step_plan(args) -> int:
     _write(out, "census-before.json", census)
     plan.update({"context": ctx, "namespace": args.namespace, "read_at": _now(),
                  "sources": src, "stores": store_pods,
-                 "vocabulary": args.vocabulary.split(",")})
+                 "vocabulary": args.vocabulary.split(","),
+                 "needs_value_before_activation": needs_value(plan["declarations"])})
     _write(out, "plan.json", plan)
+    print("\n".join(needs_value_lines(plan["needs_value_before_activation"])))
     print(f"plan: {len(plan['declarations'])} declarations, "
           f"{len(plan['for_person'])} for a person, {len(plan['owed'])} owed. "
           "Next: predict, as its own step.")
@@ -672,6 +832,7 @@ def step_predict(args) -> int:
     pred = build_prediction(plan, sha256_file(plan_p), sha256_file(census_p))
     _write(out, "prediction.json", pred)
     _write(out, "prediction.md", prediction_md(pred))
+    print("\n".join(needs_value_lines(pred["needs_value_before_activation"])))
     print("Confirm prediction.json on disk before load.")
     return EXIT_OK
 
@@ -690,39 +851,78 @@ def check_prediction(out: pathlib.Path) -> tuple[dict, dict]:
 
 def step_load(args) -> int:
     out = pathlib.Path(args.out)
-    plan, _ = check_prediction(out)
+    plan, pred = check_prediction(out)
+    plan_sha = pred["plan_sha256"]
+    for name, old in load_logs(out).items():
+        if old["plan_sha256"] == plan_sha and (old["loaded"] or old["unknown"]):
+            raise Refusal(f"plan_already_loaded: {name} says this plan has posted. Run plan "
+                          "and predict again, with the same --out")
     ctx = run_guard(pathlib.Path(args.helm_dir))
     if ctx != plan["context"] or args.namespace != plan["namespace"]:
         raise Refusal(f"plan was read at {plan['context']}/{plan['namespace']}, "
                       f"this run is at {ctx}/{args.namespace}")
     peps = _peps(args)
-    log = {"started_at": _now(), "context": ctx, "loaded": [], "skipped": [],
-           "refused": None, "not_attempted": []}
+    kube = Kube(ctx, args.namespace)
+    store_pods = stores(kube.pods())
+    log = {"plan_sha256": plan_sha, "started_at": _now(), "context": ctx, "loaded": [],
+           "skipped": [], "unknown": [], "refused": None, "not_attempted": []}
     todo = plan["declarations"]
+    try:
+        gone = sorted(set(plan["stores"]) - set(store_pods))
+        if gone:
+            raise Refusal("a store the plan read is not running: " + ", ".join(gone))
+        doors = sorted({d["door"] for d in todo} - set(peps))
+        if doors:
+            raise Refusal("no --pep on this run for: " + ", ".join(doors))
+        answers = {u: p.describe() for u, p in peps.items()}
+        require_all_visible(kube, store_pods, answers)
+        moved = [d["replaces"] for d in todo
+                 if (canonical(d) in active_statements(answers[d["door"]]))
+                 != bool(d.get("already_active"))]
+        if moved:
+            raise Refusal("plan_out_of_date: run plan and predict again, with the same "
+                          "--out", {"changed_since_plan": moved})
+    except Refusal as r:
+        r.state["loaded"] = []
+        raise
+    _write_log(out, log)
     for i, d in enumerate(todo):
         if d.get("already_active"):
             log["skipped"].append(d["replaces"])
             continue
-        if d["door"] not in peps:
-            log["refused"] = {"replaces": d["replaces"], "status": None,
-                              "reason": f"no --pep {d['door']} on this run"}
-        else:
+        # On disk as unknown before the post, so a run that dies in the middle
+        # leaves a log that counts it.
+        log["unknown"] = [{"replaces": d["replaces"], "door": d["door"]}]
+        _write_log(out, log)
+        why = None
+        try:
             status, body = peps[d["door"]].post(d)
-            if 200 <= status < 300:
-                log["loaded"].append({"replaces": d["replaces"],
-                                      "declaration_id": body.get("declaration_id"),
-                                      "decision_id": body.get("decision_id")})
+        except Exception as exc:  # noqa: BLE001 -- the record may be in the topic
+            why = f"no answer ({type(exc).__name__})"
+        else:
+            new_id = (body.get("declared") or {}).get("declaration_id") if status < 300 else None
+            if new_id:
+                log["unknown"] = []
+                log["loaded"].append({"replaces": d["replaces"], "declaration_id": new_id,
+                                      "reference": body.get("reference")})
+                _write_log(out, log)
                 continue
-            log["refused"] = {"replaces": d["replaces"], "status": status,
-                              "reason": body.get("error"),
-                              "decision_id": body.get("decision_id")}
+            if 400 <= status < 500:
+                log["unknown"] = []
+                log["refused"] = {"replaces": d["replaces"], "status": status,
+                                  "reason": body.get("cause"),
+                                  "reference": body.get("reference")}
+            else:
+                why = f"answer {status}, no declaration id"
+        if why:
+            log["unknown"][0]["why"] = why
         log["not_attempted"] = [x["replaces"] for x in todo[i + 1:]
                                 if not x.get("already_active")]
         log["ended_at"] = _now()
-        _write(out, "load-log.json", log)
-        raise Refusal(f"load refused at {d['replaces']}", log)
+        _write_log(out, log)
+        raise Refusal(f"load halted at {d['replaces']}: {why or 'refused'}", log)
     log["ended_at"] = _now()
-    _write(out, "load-log.json", log)
+    print(f"wrote {_write_log(out, log)}")
     print(f"loaded {len(log['loaded'])}, skipped {len(log['skipped'])}. "
           "Next: verify. Reads hit postgres; allow for the projector.")
     return EXIT_OK
