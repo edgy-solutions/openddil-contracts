@@ -281,8 +281,10 @@ capabilities:
       Every record leaving for an outside system is checked against the same release rule used for people
       reading on screen, with the destination standing where the person would. A record either crosses
       unchanged or is refused with a recorded reason, so an operator can tell a policy refusal from a broken
-      checker. Its decision record does not say how the gate behaves on a severed tier.
-    adrs: [ADR-0043 §1, ADR-0043 §7]
+      checker. Its decision record does not say how the gate behaves on a severed tier. ADR-0063, proposed, adds
+      that a bridge to a C2 system is a connector after this gate, one per consumer, sending only closed kinds
+      with the label in the place each format gives it.
+    adrs: [ADR-0043 §1, ADR-0043 §7, ADR-0063 §2]
     built: [{template: egress.yaml, contains: egress-gate}]
     severed: not stated
     rows: [SV-14]
@@ -291,8 +293,10 @@ capabilities:
       An answer from an outside system is taken in only if it is of a declared kind, carries the same label as
       the record it answers, and was approved by people entitled to that label. Each acceptance or refusal is
       logged with who approved it; the decision record keeps that log at the owning tier as the design, and
-      says that until it is, a severed tier does not hold its own decisions.
-    adrs: [ADR-0046 §5]
+      says that until it is, a severed tier does not hold its own decisions. ADR-0063, proposed, adds that
+      positions, tasking and sensor-product metadata from a C2 system enter as observations of declared kinds,
+      matched to an asset through a declared alias and never minting one.
+    adrs: [ADR-0046 §5, ADR-0063 §3]
     built: [{template: egress.yaml, contains: intake}]
     severed: ADR-0046 §5
   DeclaredLabelDimensions:

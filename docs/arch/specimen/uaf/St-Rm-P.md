@@ -28,8 +28,8 @@ Phases: 7 measured, 9 built unmeasured, 8 accepted design, 5 proposed, 2 row.
 | ConfigurationStatusAccounting | Correlation | measured | 2026-10-30, lab B, G. Things that will bite if forgotten: (2026-10-30, the first roll on the new image): through the Restate wipe, the in-compliance fixture asset stayed in compliance in its tier store and at HQ, with its stored part and mod times byte-identical, one restore line in the log, and no event re-sent. | templates/tier-node.yaml | ADR-0009 §decision | SV-12 |
 | ArrivalDeclaration | Correlation | built unmeasured | not measured | templates/hub.yaml | ADR-0050 §1 | SV-13 |
 | LabelledReadEnforcement | Releasability | measured | 2026-09-26, lab A, The pre-flight: completeness: ALL 4 STORES PASS, 7 populated tables, zero unlabelled; 2026-09-19, lab A, C. Releasability: Gate passes on all four stores, zero unlabelled values anywhere. | templates/tier-node.yaml | ADR-0029 §1, ADR-0029 §6 | - |
-| GatedRelease | Releasability | built unmeasured | not measured | templates/egress.yaml | ADR-0043 §1, ADR-0043 §7 | SV-14 |
-| GatedIntake | Releasability | built unmeasured | not measured | templates/egress.yaml | ADR-0046 §5 (record: accepted; index: proposed) | - |
+| GatedRelease | Releasability | built unmeasured | not measured | templates/egress.yaml | ADR-0043 §1, ADR-0043 §7, ADR-0063 §2 | SV-14 |
+| GatedIntake | Releasability | built unmeasured | not measured | templates/egress.yaml | ADR-0046 §5 (record: accepted; index: proposed), ADR-0063 §3 | - |
 | DeclaredLabelDimensions | Releasability | accepted design | not measured | - | ADR-0055 §1, ADR-0055 §2, ADR-0061 §1, ADR-0061 §4 | - |
 | OneIdentityPerThing | Data management | proposed | not measured | - | ADR-0056 §1, ADR-0056 §4 | - |
 | DeclaredCards | Operator interaction | proposed | not measured | - | ADR-0058 §1, ADR-0058 §2a | SV-15 |
