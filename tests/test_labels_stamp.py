@@ -47,9 +47,24 @@ def test_declared_from_row_copies_and_passes_through():
     d = declared_from_row("ATL", rel, {"x": ["a"]})
     assert d == {"nation": {"author": "ATL", "release": ["BDR"]}, "x": ["a"]}
     assert d["nation"]["release"] is not rel
-    assert declared_from_row("ATL", None, None) == {"nation": {"author": "ATL", "release": None}}
+    assert declared_from_row("ATL", None, None) == {"nation": {"author": "ATL", "release": []}}
     assert declared_from_row("ATL", None, 5) == NoKey("dims_malformed", None)
     assert declared_from_row("ATL", None, {"nation": 1}) == NoKey("dimension_undeclared", "nation")
+
+
+def test_absent_release_compiles_as_empty_list():
+    # Ruled 9 December: an absent release compiles as []. The store writes an
+    # absent release as an empty array, so it cannot tell absent from empty;
+    # the stamp must give the key the store recomputes. The store stays strict.
+    dims = {"data_rights_holder": ["H1"]}
+    absent = declared_from_row("ATL", None, dims)
+    assert absent["nation"]["release"] == []
+    a = stamp(absent, POLICY, life=None)
+    e = stamp(declared_from_row("ATL", [], dims), POLICY, life=None)
+    assert isinstance(a, Stamped) and a == e
+    assert a.body["dims"]["nation"]["release"] == []
+    # Only absence is mapped: a malformed release is still refused, not emptied.
+    assert stamp(declared_from_row("ATL", "BDR", dims), POLICY, life=None) != e
 
 
 def nation_only_policy():
