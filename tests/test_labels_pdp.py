@@ -37,7 +37,8 @@ def test_red_case_holder_less_viewer_refused_h1_only():
 
 
 def test_independent_canonical_hash():
-    canonical = "lk2|urn:oid:1.3.6.1.4.1.32473.2|nation|ATL|~|data_rights_holder|H1"
+    # The stamp compiles an absent release as [] (ruled 9 December), so the release field is empty, not "~".
+    canonical = "lk2|urn:oid:1.3.6.1.4.1.32473.2|nation|ATL||data_rights_holder|H1"
     key = "lk2:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     assert key == KEYED["h1_only"]["label_key"]
 
@@ -72,7 +73,7 @@ def test_multi_author_and_rollup_not_admitted():
 
 def test_label_from_body_form():
     body = KEYED["h1_only"]["body"]
-    assert label_from_body(body) == {"nation": {"author": "ATL", "release": None}, "data_rights_holder": ["H1"]}
+    assert label_from_body(body) == {"nation": {"author": "ATL", "release": []}, "data_rights_holder": ["H1"]}
     assert label_from_body({"policy": "p", "v": 2, "dims": {}}) is None
     assert label_from_body(None) is None
 
