@@ -5,6 +5,10 @@
 **PROPOSED 2026-12-09. Draft. Design only. Nothing here is built.** Ordered by the project owner on 2026-12-08.
 The order named the topics and the standards to check, and asked that every claim that could not be checked against
 a source be marked.
+**Amended 2026-12-09, before the project owner's read,** under the project owner's rulings of 2026-12-08:
+- §2c: an XMPP room is a declared destination. Whoever runs the chat server owns the room's membership and declares
+  its audience.
+- §3d is new: how anything comes back when a route has no return path.
 **Builds on:**
 - DESIGN-2026-09-06-interface-contracts §1: Contract A, and the thin egress connector that translates and does not
   decide.
@@ -106,10 +110,18 @@ destination that `accepts` it.
     as "originator only" (ADR-0029).
   - Because every field is bounded, the rendered message is not free text in the sense of ADR-0061 Decision 3. The
     template itself is a declared artefact and is reviewed like a schema.
-- **The room is members-only, and its membership matches the destination's declared entitlement.** A members-only
-  room is one a user cannot enter without being on its member list (XEP-0045 glossary, read). The gate decides for
-  the destination. It cannot see the room's members. So the destination entry names the owner of the room's member
-  list, and that owner is answerable for the match.
+- **The room is a declared destination** (ruled by the project owner, 2026-12-08).
+  - Whoever runs the chat server owns the room's membership and declares the room's audience. That declaration is
+    the destination's entitlement: the audience stands where a person would in the release rule (ADR-0043 §1).
+  - **We release only what that audience may see.** The gate decides each record against the declared audience, as
+    for any destination. It cannot see who is in the room, and it does not try to. Keeping the membership inside the
+    declared audience is the chat server operator's responsibility, not ours.
+  - **We record the declaration.** The destination entry records who declared the audience, when, and what it is. A
+    changed audience is a new declaration, recorded with its own time; the old one is kept. A record released to the
+    room can then be traced to the declaration in force when it was sent.
+  - The declaration states that the room is members-only. A members-only room is one a user cannot enter without
+    being on its member list (XEP-0045 glossary, read). A room that is not declared members-only has no audience
+    narrower than everyone who can reach the server, and is not a destination.
 - **Labels in the room.** XEP-0258 defines a `securitylabel` element for messages. A room has a clearance, and the
   server must deliver a labelled message only to participants cleared for it, including in room history (§5.2,
   read). ADatP-4778.2 Chapter 4 profiles binding a label to an XMPP element (read for ADR-0061).
@@ -133,7 +145,8 @@ destination that `accepts` it.
 ### 3. What we take in
 
 Each item is an **inbound kind** with its own intake and its own route. Nothing comes in as a reply on an outbound
-route.
+route. Where the far side is across a boundary with no return path, the inbound route is its own one-way route
+(3d).
 
 **3a. Position and identity of our assets.**
 - From NFFI or from Link 16 tracks, **always through a gateway** that already terminates the data link and publishes
@@ -158,6 +171,31 @@ route.
   it, a mode. That is evidence of the sensor's health, and it is the only part we take.
 - **The product's content is never taken, stored or forwarded.** Only declared metadata fields are, and the kind is
   closed. Which metadata fields each ISR format exposes is not stated here (unchecked).
+
+**3d. How anything comes back when there is no return path** (ruled by the project owner, 2026-12-08).
+- **A one-way route carries nothing back.** It gives no reply and no acknowledgement, and we cannot reach across it
+  to poll. Today's intake polls its destination over HTTP (ADR-0046 §5), so it cannot be used across a one-way
+  boundary.
+- **An action record comes back by a second, separately declared one-way route in the other direction.**
+  - The return route has its own source entry, its own boundary device, its own kinds and its own declared label,
+    each with an owner.
+  - Neither route's declaration implies the other. An outbound one-way route with no declared return route has no
+    answers. That is a valid state, not a fault.
+  - The return route follows ADR-0061 Decision 5 in the other direction. Its kinds are closed and eligible. The
+    sender's manifests let us see a missing record without asking.
+- **On our side, intake reads what the boundary device delivers.** That is a topic or a file drop that the device
+  writes. Intake never polls across a boundary. Its decision steps are unchanged: the kind's schema, the answered
+  record, the label match, and the approvers. Only the way it fetches changes.
+- **The far side quotes our record's key.** A one-way route has no case id (ADR-0061 Decision 5). An answer names
+  the record it answers by that record's `key`, as listed in the outbound manifest.
+  - Intake looks the key up among the records released on the outbound route it names.
+  - An answer with no key, or with a key we never released on that route, is refused as `answered_record_unknown`.
+    As today, that refusal is provisional at first and final after the time-out (ADR-0046 §5).
+  - The answer's label must still equal the answered record's label (ADR-0046 §5).
+- **An inbound record on a return route is labelled with the route's own declared label** where the record carries
+  none (§5, "Labels at the boundary").
+- **Not specified here:** the return-route build and the push-in intake. The outbound build of ADR-0061 Decision 5
+  comes first and is specified separately.
 
 ### 4. What we leave to C2
 
@@ -192,7 +230,8 @@ projection of bounded fields, not a field of the kind.
   - an alert for another domain goes by a one-way route to a boundary device, and the far side posts it. A chat
     route across a domain is not designed here.
 - **Inbound is separate.** Each inbound kind has its own route and intake. An inbound record is never matched to an
-  outbound one as its answer, except where ADR-0046 §5 already defines an answer kind.
+  outbound one as its answer, except where ADR-0046 §5 already defines an answer kind. Across a one-way boundary,
+  that answer arrives on a separately declared return route and names the record by its `key` (3d).
 
 **Labels at the boundary.**
 - Every outbound record carries its label in the format's own place, and also in our own element where the format
@@ -246,6 +285,9 @@ No schema text, element names or code lists from an unread standard are written 
 
 - That any named message format can carry our readiness data, or our label. Each is unchecked until read.
 - That a consumer's chat server enforces XEP-0258 labels. The destination declares it.
+- That a room's membership stays inside its declared audience. That is the chat server operator's responsibility
+  (2c).
+- That any boundary device exists that can carry a return route (3d).
 - That any route here is accredited. Eligible is not accredited (ADR-0061 Decision 4).
 - Which inbound tasking format a consumer uses.
 
@@ -257,8 +299,11 @@ No schema text, element names or code lists from an unread standard are written 
 3. **Read ADatP-36 (NFFI)** for an operational-status field and a security field, before an NFFI connector is built.
 4. **Fetch the Cursor on Target base schema** and check the values the existing connector writes (owed since
    DESIGN-2026-10-01).
-5. **Decide the label for an XMPP destination with no XEP-0258 enforcement:** whether the release line alone is
-   enough for a same-domain room, or such a room is refused.
+5. ~~Decide the label for an XMPP destination with no XEP-0258 enforcement.~~ *Settled 2026-12-09 by the 2026-12-08
+   ruling, as read here:* we send only what the room's declared audience may see. So the release line is a marking,
+   not the control, and a same-domain room without XEP-0258 enforcement is not refused for that reason. If that
+   reading is wrong, this item stands.
+6. **Specify the return route and the push-in intake (3d)** after the outbound build of ADR-0061 Decision 5.
 
 ## Consequences
 
@@ -276,7 +321,10 @@ No schema text, element names or code lists from an unread standard are written 
   specified.
 - A record is withheld for a destination when the asset has no alias in that destination's scheme. Someone has to
   own alias declarations for every consumer.
-- An XMPP room's membership is a control outside the gate, owned by a person, not checked by the framework.
+- An XMPP room's membership is a control outside the gate, owned by the chat server's operator, not checked by the
+  framework. The framework records the declared audience it relied on.
+- An answer across a boundary needs a second boundary device pointed the other way. One device does not give both
+  directions.
 
 ### Neutral
 
