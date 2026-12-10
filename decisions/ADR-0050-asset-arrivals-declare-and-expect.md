@@ -344,14 +344,17 @@ is built yet.
 - **Context, "An entity missing from the file is withheld."** Unchanged. A record stays withheld until a declaration
   gives it labels and a tier.
 
-**Open, for the build to answer in its PR, and for the project owner's read.**
-- **Where the release reads from:** cm-service's live state, or the withheld topic and its table.
-  - Until it is released, the record lives in cm-service's state and in the withheld topic.
-  - A release that reads the topic also works after a state wipe. A release that reads live state does not.
-- **The existing tool.** `src/backfill_failure_episodes.py` re-emits from live state through the same builder.
-  Nothing runs it: it is wired to neither startup nor a Job. Whether it becomes the release path is for the build.
-- **Contracts #64 §3.2.** The tool cites it for its tier rule. Whether #64 needs a line for the release is for the
-  project owner.
+**Answered by the project owner, 2026-12-09.** These were open for the build's PR.
+- **Where the release reads from: live state, then the withheld table.**
+  - Until it is released, the record lives in cm-service's state and in the withheld topic and table.
+  - The release reads live state first. It then reads the store's withheld table, so a close withheld before a state
+    wipe is still released when the asset is later declared. A close found in both is emitted once.
+- **The existing tool is not the release path.** `src/backfill_failure_episodes.py` re-emits from live state through
+  the same builder. Nothing runs it: it is wired to neither startup nor a Job.
+- **Contracts #64 §3.2 gains one line.** A released close takes the tier its asset record names at the release. The
+  line is in the first-increment design's §3.2, under the owning tier.
+- **The released row is marked.** The withheld row gains a release time once its close is in `failure_episodes`.
+  That is a store column and a projector change.
 
 **Not established.** Design only. Nothing is built, and nothing here was run.
 
@@ -382,3 +385,4 @@ is built yet.
 - 2026-11-06 (ruled): §2 item 6 step 3, the deployment default, replaced by a cited site declaration; load before amend. See the amendment.
 - 2026-11-27 (ruled): labelled undeclared rows follow the label rule; null-label rows are shown at their own edge to declare roles only; N is a single number per tier, never broken down. Accepted as amended. See the amendment.
 - 2026-12-09 (proposed): a closed-episode record withheld only for want of labels or a tier is released, once, with its own close time, when the asset is declared. The rule was agreed by the project owner the same date. See the amendment.
+- 2026-12-09 (answered by the project owner): the release reads live state, then the withheld table, so it also works after a state wipe; the backfill tool is not the release path; contracts #64 §3.2 gains the release tier line; the released withheld row is marked. See the amendment.
