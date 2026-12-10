@@ -254,3 +254,14 @@ def test_rollup_over_one_author_is_not_the_authors_label():
     assert all(label != lab for _, lab in contribs)
     assert admits_class({"nation": ["ATL"]}, label, D1) is True
     assert admits_class({"nation": ["ATL"]}, nl("ATL", []), D1) is False
+
+
+def test_admits_class_exclusionary_needs_an_explicit_hold_entry():
+    """The class path follows admits: no entry for an exclusionary dimension is
+    refused; an explicit empty entry holds none of the barred values."""
+    d = decl(NATION, Dimension.exclusionary("barred", ("K1", "K2"), "bar-steward"))
+    for barred in ([], ["K1"]):
+        row = {**rl(["ATL"]), "barred": barred}
+        assert admits_class({"nation": ["ATL"]}, row, d) is False
+        assert admits_class({"nation": ["ATL"], "barred": []}, row, d) is True
+    assert admits_class({"nation": ["ATL"], "barred": ["K1"]}, {**rl(["ATL"]), "barred": ["K1"]}, d) is False
