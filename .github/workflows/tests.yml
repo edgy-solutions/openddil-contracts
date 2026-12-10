@@ -17,6 +17,25 @@ permissions:
 jobs:
   pytest:
     runs-on: ubuntu-24.04
+    # For tests/test_migrate_site_declarations_pg.py. The password is not a
+    # secret: the service lives for the length of the job. psql is the
+    # runner image's own.
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      OPENDDIL_TEST_PG_DSN: postgresql://ci:ci@localhost:5432/ci
     steps:
       - uses: actions/checkout@v7
 
@@ -31,4 +50,4 @@ jobs:
         run: make python PROTOC="python -m grpc_tools.protoc"
 
       - name: Run tests
-        run: python -m pytest -q tests
+        run: python -m pytest -q -rs tests
