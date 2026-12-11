@@ -32,3 +32,47 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -q tests
+
+  # One full read of the row-match script against a real Postgres must change
+  # nothing, and the server must refuse writes that the script's own SELECT
+  # check would let through. The offline suite cannot show either.
+  rowmatch-postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: rowmatch
+          POSTGRES_DB: rowmatch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      # The script and lib/python/openddil_labels import no generated code,
+      # so no bindings are built here.
+      - name: Install test dependencies
+        run: python -m pip install pyyaml pytest
+
+      - name: Show the psql client version
+        run: psql --version
+
+      - name: Run the real-Postgres test
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: rowmatch
+          PGDATABASE: rowmatch
+          OPENDDIL_ROWMATCH_PG: '1'
+          OPENDDIL_ROWMATCH_PG_REQUIRED: '1'
+        run: python -m pytest -q tests/test_label_key_rowmatch_pg.py
