@@ -306,8 +306,8 @@ here was run.
 ## Amendment 2026-12-09 (proposed): a withheld closed-episode record is released when the asset is declared
 
 **Status: proposed, for the project owner's read.** The project owner agreed the rule on 2026-12-09: when the asset
-is later declared, the withheld close is applied then. The text below is proposed. The build is ordered, and nothing
-is built yet.
+is later declared, the withheld close is applied then. The text below is proposed. The build is three draft PRs:
+cm-service #9 (the release), stack #17 (the release-time column) and projector #11 (which sets it). None is merged.
 
 **Basis.** Read against contracts `main` (`8d62e62`) and cm-service `master` as read on 2026-12-08.
 
@@ -356,7 +356,13 @@ is built yet.
 - **The released row is marked.** The withheld row gains a release time once its close is in `failure_episodes`.
   That is a store column and a projector change.
 
-**Not established.** Design only. Nothing is built, and nothing here was run.
+**Confirmed by the project owner, 2026-12-11.** A close withheld before a state wipe is released from the withheld
+table when the asset is later declared. It does not stay withheld. The backfill tool is not the release path. The
+§3.2 line stands.
+
+**Not established.** Built as drafts, tested in CI only; nothing here has run on a deployment. cm-service #9's tests
+cover a close withheld before a wipe and released from the table, a close found in both live state and the table
+emitted once, and a replayed release publishing nothing twice.
 
 ## Consequences
 
