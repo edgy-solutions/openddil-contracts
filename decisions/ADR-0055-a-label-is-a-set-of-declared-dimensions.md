@@ -150,6 +150,10 @@ dimension is `data_rights_holder`, which is also iagent's form.
 | **Restrictive set** | Values that narrow the audience, such as caveats, compartments or data-rights holders | The viewer holds every one of them | No restriction from this dimension |
 | **Exclusionary** | Values that bar a holder | The viewer holds none of them | No exclusion from this dimension |
 
+- **A viewer with no hold entry for an exclusionary dimension is refused** (ruled by the project owner, 2026-12-02).
+  An absent entitlement never admits. The viewer needs an entry, even an empty one; with none, it is admitted to no
+  record under a policy that declares the dimension, whatever the record carries.
+
 **The last column is the default inside a deployment. A boundary may declare otherwise (amendment, drafted
 2026-11-07, ACCEPTED as [§1b](#1b-boundary-declarations-required-and-empty_means-accepted-2026-11-16), ruled by the project
 owner 2026-11-16).**
