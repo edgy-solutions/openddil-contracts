@@ -373,6 +373,8 @@ of golden vectors, never against each other's text:
 - **Sets:** distinct values, sorted in byte order, joined by `,`.
   - The author set is never empty. A rollup writes the marker in its place.
   - A release set that is absent writes `~`, and one declared empty writes nothing, as in `lk1`.
+  - **The stamp writes an absent release as `[]`, never null** (ruled by the project owner, 2026-12-09). A null
+    release is still a valid label form and compiles to the `~` branch above, but no stamp produces it.
   - Any other set dimension declared empty writes nothing.
 - **A hierarchical dimension** writes its one level.
 - **The key** is `lk2:` followed by the hex SHA-256 of the canonical string's UTF-8 bytes.
