@@ -74,6 +74,7 @@ from .model import (
     normalise_name,
 )
 from .rollup import NO_LABEL, RollupClass, Split, admits_class, class_key, class_label, split_by_audience
+from .stamp import declared_from_two_rows
 
 __all__ = [
     "DIMS_MALFORMED",
@@ -84,6 +85,7 @@ __all__ = [
     "check_dims",
     "check_site_dims",
     "check_site_withdrawal",
+    "declared_from_two_rows",
     "AUTHOR_EMPTY",
     "DECLARATION_NOT_LK2",
     "FORM_IS_LK1",
