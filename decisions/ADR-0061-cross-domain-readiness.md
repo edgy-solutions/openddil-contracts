@@ -22,6 +22,13 @@ standards". Five new points came out of the reading. The project owner's answers
 New points, and are ruled as written, 2026-11-16. One half of C, provenance, did not fit the text as first proposed.
 Option (iv) is ruled there. The alternatives stay listed.
 
+**Amendment to Decision 5, proposed 2026-12-09, for the project owner's read.** See "Amendment to Decision 5" below.
+- A1, the heartbeat manifest's label, was ruled by the project owner on 2026-12-08.
+- A2 to A8 record what the outbound build needed where Decision 5 is silent, or does not fit the code as it stands.
+  Each is proposed, and none is ruled.
+- The decisions above stand as ruled. Where the amendment settles something they left open, a note says so beside
+  it.
+
 ## Sources, and how much of each was read
 
 | Source | What it is | Read |
@@ -320,6 +327,8 @@ Basis: finding 11 (secondary). Free text is what a format check cannot judge.
   served to nobody (ADR-0055 §1a). A 4774 label also always has a classification (finding 5), so "no label" cannot be
   written as one. The heartbeat therefore needs a label declared for it, with an owner: for example, per route, from
   the destination's entry. That is not decided here.
+  - *Decided 2026-12-08 by the project owner: the route's own declared label, owned by whoever declared the route.
+    See A1 under "Amendment to Decision 5".*
 
 Basis: finding 11 (unidirectional validation, secondary) and finding 17.
 
@@ -494,6 +503,7 @@ Each statement marked secondary or registry in the earlier text, and what became
    - A gap is reported only at the far side, because a one-way link has no path back. That is acceptable.
    - Left open by this answer: the heartbeat's label (Decision 5). A 4774 label always has a classification, so the
      heartbeat's label has to be declared.
+     - *Decided 2026-12-08: A1 under "Amendment to Decision 5".*
 2. **Keys and algorithm:** the algorithm is declared per deployment and never hard-coded. It is chosen from 4778.2's
    mandatory and optional lists, never a prohibited one, and a national or organizational policy may narrow it
    (finding 10). Keys are per tier, as X.509 certificates for signatures. Rotation and distribution stay open until a
@@ -552,6 +562,83 @@ Each statement marked secondary or registry in the earlier text, and what became
   limited. A route that writes 4774 labels is refused at load unless its policy is exported.
 - **E. `urn:oid:` only.** The standard requires it for the policy's URI (finding 4), and no key is stored yet, so the
   narrowing costs nothing (Consequences).
+
+## Amendment to Decision 5 (proposed 2026-12-09)
+
+**Status: proposed, for the project owner's read.** A1 is the project owner's ruling of 2026-12-08, recorded here.
+A2 to A8 are proposed.
+
+**Basis.**
+- Read against contracts `main` (a719ca9) and the demo's `master` (37f8bfb).
+- The build is in drafts: demo #30 and #32, stack #15 and helm #26. None is merged.
+- Each item says what Decision 5 says, what the build needed, and why.
+
+**A1. The heartbeat manifest's label is the route's declared label** (ruled 2026-12-08).
+- An idle heartbeat manifest carries no record content.
+- Its label is the route's own declared label. Whoever declared the route owns that label.
+- So a one-way route declares the label and who declared it.
+- A route whose declared label its own destination may not hold is misdeclared. The heartbeat's trial pass through
+  the gate at start refuses it.
+
+**A2. The one-way flag is declared on each route.**
+- Decision 5 puts `one_way: true` on the destination entry. There is no destination file to put it in:
+  - a destination is a policy subject;
+  - routes are declared one per entry, each naming its destination.
+- So each route declares `one_way`.
+- A destination that is one-way on one route must be one-way on every route to it. Otherwise the routes are refused
+  at load.
+- Decision 5's destination rules then apply to the route:
+  - no intake;
+  - no acting on behalf of;
+  - topic transport only.
+- Nothing else in Decision 5 changes.
+
+**A3. "The kind and its version" is the digest of the kind's schema.**
+- Kinds carry no version field.
+- Each manifest entry therefore lists the SHA-256 of the kind schema's canonical bytes (RFC 8785).
+- The sender takes that digest when it starts. A schema edit changes the digest from the next start.
+- The meaning is unchanged: the far side can tell which shape a record was checked against.
+
+**A4. Every record has its own sequence number on the route, and each entry lists it.**
+- Decision 5 already gives each batch "first and last record sequence numbers".
+- Numbers run without gaps, per route.
+- A record replayed from the same source position keeps the number it had.
+- The number is listed per entry because batches are not contiguous (A5). The far side finds a missing record as a
+  number missing from every manifest.
+
+**A5. A batch holds records of one label only.**
+- Decision 5 labels a manifest as a single derived record (ADR-0055 §3).
+- Two labels that are each releasable to a destination can combine into a label that is not releasable to it. The
+  gate would then refuse the manifest, and its records would go unlisted.
+- With one label per batch, the manifest's label is one the gate has already admitted on that route.
+- **The cost:** a route that carries many labels sends many small manifests. It is not measured yet. The first
+  deployment with one-way routes counts manifests per hour per route.
+- The grouping key is `lk1` until stamped `lk2` keys are merged (ADR-0055 §2b). It then becomes the key the gate
+  admits on.
+
+**A6. A record with no key is refused on a one-way route** (`key_missing`).
+- Under Decision 5, the far side de-duplicates by the kind's `key`, and the manifest lists that key.
+- A record without a key could be neither listed nor de-duplicated. It would leave no trace.
+- The gate refuses it before the label checks, and logs that as it logs every refusal.
+- A route that is not one-way is unchanged.
+
+**A7. The manifest kind's schema ships with the sending service, not with a deployment's settings.**
+- The far side checks manifests against fixed bytes, so no deployment can change the manifest's shape.
+- A one-way destination must still declare that it accepts `EgressManifest`. The sender refuses to start if it does
+  not.
+
+**A8. A manifest refused at run time is kept, not sent, and the chain runs on past it.**
+- Policy can change after a manifest's records were admitted, and the gate may then refuse the manifest.
+- In that case:
+  - it is stored as refused, and not sent;
+  - its sequence number is used;
+  - the next manifest chains to its digest.
+- The far side sees a missing manifest. That is true: there is a manifest it may not hold.
+- It is logged as an error.
+
+**Not changed:**
+- Inbound stays out of Decision 5. A one-way destination still declares no intake.
+- How an answer could come back on a separately declared return route is proposed in ADR-0063 §3d, not here.
 
 ## Consequences
 
