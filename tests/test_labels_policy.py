@@ -275,3 +275,31 @@ def test_policy_from_data_needs_only_the_standard_library(tmp_path):
     assert out.returncode == 0, out.stderr
     expect = load_policy(EXAMPLE)
     assert out.stdout.split() == [expect.policy_id, str(len(expect.declaration.dimensions))]
+
+
+def _roles(i, value):
+    return lambda p: p["dimensions"][i].__setitem__("widen_roles", value)
+
+
+ROLE_CASES = [
+    ("roles_absent", lambda: mut(dimdrop(1, "widen_roles")), "policy.dimensions[1].widen_roles", "member_missing"),
+    ("roles_not_list", lambda: mut(_roles(1, "supervisor")), "policy.dimensions[1].widen_roles", "member_malformed"),
+    ("roles_not_str", lambda: mut(_roles(1, [5])), "policy.dimensions[1].widen_roles", "member_malformed"),
+    ("roles_duplicate", lambda: mut(_roles(1, ["a", "a"])), "policy.dimensions[1].widen_roles", "member_malformed"),
+    ("roles_bad_format", lambda: mut(_roles(1, ["Sup"])), "policy.dimensions[1].widen_roles", "member_malformed"),
+    ("roles_too_long", lambda: mut(_roles(1, ["a" * 64])), "policy.dimensions[1].widen_roles", "member_malformed"),
+    ("roles_nation_not_empty", lambda: mut(_roles(0, ["supervisor"])), "policy.dimensions[0].widen_roles", "member_malformed"),
+]
+
+
+@pytest.mark.parametrize("name,make,member,reason", ROLE_CASES, ids=[c[0] for c in ROLE_CASES])
+def test_widen_roles_refusals(name, make, member, reason):
+    err = problems_of(make())
+    assert (member, reason) in pairs(err)
+    assert "supervisor" not in str(err).replace("widen_roles", "")
+
+
+def test_widen_roles_loaded_and_empty_ok():
+    p = load_policy(EXAMPLE)
+    assert p.widen_roles == {"nation": (), "data_rights_holder": ("supervisor",)}
+    assert policy_from_data(mut(_roles(1, []))).widen_roles["data_rights_holder"] == ()

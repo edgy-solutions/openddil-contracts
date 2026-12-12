@@ -13,8 +13,10 @@ policy:
       author: true
       vocabulary: [ATL, BDR, CRD]
       owner: nation-steward
+      widen_roles: []
     - name: data_rights_holder
       type: restrictive
       author: false
       vocabulary: [H1, H2]
       owner: rights-steward
+      widen_roles: [supervisor]
