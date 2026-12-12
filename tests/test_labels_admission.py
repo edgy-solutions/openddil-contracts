@@ -76,11 +76,25 @@ def test_check1_restrictive_truth_table():
 def test_check1_exclusionary_truth_table():
     d = decl(EXCL)
     assert adm({"barred": ["K"]}, {"barred": ["H"]}, d)
-    assert adm({}, {"barred": ["H", "K"]}, d)
+    assert adm({"barred": []}, {"barred": ["H", "K"]}, d)
     assert not adm({"barred": ["H", "K"]}, {"barred": ["H"]}, d)
-    # empty set: no exclusion
-    assert adm({}, {"barred": []}, d)
+    # empty set: no exclusion, for a viewer with an entry
+    assert adm({"barred": []}, {"barred": []}, d)
     assert adm({"barred": ["H", "K"]}, {"barred": []}, d)
+
+
+def test_exclusionary_needs_an_explicit_hold_entry():
+    """No entry for an exclusionary dimension is refused, whatever the label
+    excludes, even nothing. An explicit empty entry holds none of the values."""
+    d = decl(EXCL)
+    for label in ({"barred": ["H"]}, {"barred": ["H", "K"]}, {"barred": []}):
+        assert not adm({}, label, d)
+        assert not adm({"barred": None}, label, d)
+        assert adm({"barred": []}, label, d)
+    both = decl(NATION, EXCL)
+    lab = {"nation": {"author": "ATL", "release": []}, "barred": []}
+    assert adm({"nation": ["ATL"], "barred": []}, lab, both)
+    assert not adm({"nation": ["ATL"]}, lab, both)
 
 
 def test_check1_nation_truth_table():
