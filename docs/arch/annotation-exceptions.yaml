@@ -22,6 +22,8 @@ writer-not-annotated:
   - hq/derived-sustainment (edge-hq-bridge-edge-south)
   - hq/effector-events (edge-hq-bridge-edge-north)
   - hq/effector-events (edge-hq-bridge-edge-south)
+  - hq/failure-episodes (edge-hq-bridge-edge-north)
+  - hq/failure-episodes (edge-hq-bridge-edge-south)
   - hq/link-heartbeat (edge-hq-bridge-edge-north)
   - hq/link-heartbeat (edge-hq-bridge-edge-south)
   - hq/munition-tracks (edge-hq-bridge-edge-north)

@@ -41,7 +41,8 @@ Copy [capability-record.yaml](capability-record.yaml) to `<deployment>/capabilit
 1. **`labs`:** replace them with the deployment's own letters, each with one line saying what it is. CV-3 prints
    that line under the table.
 2. **`entries`:** replace them with the deployment's own. Each has a key, an `anchor` (the anchor line's text) and a
-   `lab` letter declared in `labs`.
+   `lab` letter declared in `labs`. Keep no `doc` key: it reads
+   the framework's own [HOLD-RECORD.md](HOLD-RECORD.md), which says nothing about a deployment.
 3. **`measured`:** delete every `measured` citation, because they cite the framework's entries. Then cite the
    deployment's own, under the capability they measure:
    `measured: [{entry: <key>, line: "<the measured line's text>"}]`.

@@ -1,6 +1,6 @@
 # Sample Fleet System: Operational-Sequences (Op-Sq)
 
-built on OpenDDIL 0.1.161
+built on OpenDDIL 0.1.169
 
 The two exchanges with a destination, in order, between performers. [Resources-Sequences](../../views/Rs-Sq.md) holds the same steps between workloads. Destinations: {{slot:destinations}}. Kinds: {{slot:kinds}}.
 

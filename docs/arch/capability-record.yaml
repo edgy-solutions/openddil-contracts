@@ -2,11 +2,12 @@
 #
 # tools/capability_phases.py reads this. There is no phase field: the phase is
 # computed from what is cited here, and each citation has to resolve against the
-# record or the render fails. Evidence is read from the readiness doc only, so a
-# decision record's own wording can never make a capability measured.
+# record or the render fails. Evidence is read from the readiness doc, or from the
+# hold record beside this file when an entry names it as `doc`, and from nothing
+# else, so a decision record's own wording can never make a capability measured.
 #
-#   measured          a readiness entry cited under `measured`
-#   built unmeasured  a chart template cited under `built`, and no readiness entry
+#   measured          a readiness or hold-record entry cited under `measured`
+#   built unmeasured  a chart template cited under `built`, and no such entry
 #   accepted design   a cited ADR whose Status begins with accepted
 #   proposed          a cited ADR whose Status begins with proposed, or a capability
 #                     an ADR names as still open
@@ -49,7 +50,9 @@ labs:
   A: the first lab cluster
   B: the second lab cluster
 
-# A readiness entry is an anchor line that holds its date.
+# An entry is an anchor line that holds its date, in the readiness doc, or in `doc` when the entry names one.
+# The suite release v2.0.0 (2026-11-24) carries what hold-growth, hold-pinning and hold-gate held, and neither
+# hold-units nor hold-reports (HOLD-RECORD.md).
 entries:
   preflight-51:
     anchor: "**RE-RUN 2026-09-26 on REVISION 51 (chart 0.1.58): 5 of 5 green"
@@ -63,6 +66,30 @@ entries:
   cm-reseed:
     anchor: "(2026-10-30, the first roll on the new image)"
     lab: B
+  hold-growth:
+    doc: HOLD-RECORD.md
+    anchor: "HELD 2026-11-17T21:50:39Z"
+    lab: B
+  hold-pinning:
+    doc: HOLD-RECORD.md
+    anchor: "HELD 2026-11-19T01:40:38Z"
+    lab: B
+  hold-gate:
+    doc: HOLD-RECORD.md
+    anchor: "HELD 2026-11-23T04:34:30Z"
+    lab: B
+  hold-units:
+    doc: HOLD-RECORD.md
+    anchor: "HELD 2026-11-26T18:11:29Z"
+    lab: B
+  hold-reports:
+    doc: HOLD-RECORD.md
+    anchor: "HELD 2026-11-28T19:29:40Z"
+    lab: B
+  hold-reports-a:
+    doc: HOLD-RECORD.md
+    anchor: "HELD 2026-12-03 on lab A"
+    lab: A
 
 capabilities:
   DataAcquisition:
@@ -116,6 +143,7 @@ capabilities:
       decision records do not say how it behaves on a severed tier.
     adrs: [ADR-0038 §3, ADR-0020 §decision]
     built: [{template: tier-node.yaml, contains: logistics-fusion}]
+    measured: [{entry: hold-units, line: "| 2 | the wear unit |"}]
     rows: [AE-4, SV-5]
     severed: not stated
   AdvisoryGeneration:
@@ -147,9 +175,15 @@ capabilities:
       A deployment adds an analysis to a tier by declaring it in a short file, instead of writing framework
       code. One runner loads the units the deployment enables, and each output names the unit, version,
       parameters and tier that produced it. Everything a tier runs is pinned in its image and its bundle, and
-      the decision record says that is what lets a severed tier start.
+      the decision record says that is what lets a severed tier start. Its evidence is of the units running and
+      of the bundle's pin, and not of a severed tier starting.
     derived_from: [ADR-0057 §1, ADR-0057 §7]
     adrs: [ADR-0057 §1]
+    built: [{template: edge.yaml, contains: ALGORITHMS_ENABLED}]
+    measured:
+      - {entry: hold-units, line: "| 1 | the thermal unit, on a fixture |"}
+      - {entry: hold-units, line: "| 4 | three hold reads, all late |"}
+      - {entry: hold-pinning, line: "| 1 | the pinned bundle at the roll |"}
     severed: ADR-0057 §7
   HierarchicalAggregation:
     description: >-
@@ -224,13 +258,14 @@ capabilities:
   EdgeWorkflow:
     description: >-
       An operator at the edge works through tasks and approvals, such as approving a maintenance action, with
-      a workflow service at that edge rather than one reached across the link. No decision record decides this
-      yet. ADR-0058's first-increment spec (PR #16, not merged) proposes that local workflows run severed and
-      that a cross-tier workflow waits at the first step another tier owns; iagent's ADR-0068, its record for
-      the edge tier, is a proposed draft.
+      a workflow service at that edge rather than one reached across the link. No accepted decision record
+      decides this yet. ADR-0058's first-increment spec, merged on 2026-11-13, records the project owner's
+      rulings that local workflows run severed and that a cross-tier workflow waits at the first step another
+      tier owns; nothing of it is built, and ADR-0058 itself is proposed. iagent's ADR-0068, its record for the
+      edge tier, is proposed.
     pending:
-      - "ADR-0058's first-increment spec, PR #16, not merged: its section 6 proposes the workflow scope"
-      - "iagent's ADR-0068, the edge tier: a draft, proposed, not yet accepted"
+      - "ADR-0058, proposed: its first-increment spec (merged 2026-11-13, not built) sets the workflow scope in section 6"
+      - "iagent's ADR-0068, the edge tier: proposed, not yet accepted"
     severed: not stated
     rows: [SV-10]
   TacticalSustainmentCorrelation:
@@ -275,13 +310,16 @@ capabilities:
     measured:
       - {entry: preflight-51, line: "| 5 | completeness | **ALL 4 STORES PASS**"}
       - {entry: releasability-0919, line: "* **Gate passes on all four stores**"}
+      - {entry: hold-growth, line: "| 1 | no growth at rest, +6 to +24 h |"}
     severed: ADR-0029 §6
   GatedRelease:
     description: >-
       Every record leaving for an outside system is checked against the same release rule used for people
       reading on screen, with the destination standing where the person would. A record either crosses
       unchanged or is refused with a recorded reason, so an operator can tell a policy refusal from a broken
-      checker. Its decision record does not say how the gate behaves on a severed tier.
+      checker. Holds have read records crossing it, and none has read a refusal with its reason, so it stays
+      built unmeasured until one does (the project owner's ruling, 2026-12-03). Its decision record does not
+      say how the gate behaves on a severed tier.
     adrs: [ADR-0043 §1, ADR-0043 §7]
     built: [{template: egress.yaml, contains: egress-gate}]
     severed: not stated
@@ -354,9 +392,16 @@ capabilities:
       When a failure episode closes, its record is kept with the configuration, condition and usage the asset
       had when it opened, so failures can be analysed later. A closed record can go out once as a failure
       report, and a corrective action comes back as a declaration that changes nothing until a person applies
-      it. Its decision record does not say how it behaves on a severed tier.
+      it. The kept record, carried up the tiers, is built and measured; the outbound report and the corrective
+      action are not built. Its decision record does not say how it behaves on a severed tier.
     derived_from: [ADR-0051 §1, ADR-0051 §2, ADR-0051 §6]
     adrs: [ADR-0051 §1, ADR-0051 §6]
+    built: [{template: tier-node.yaml, contains: failure-episodes}]
+    measured:
+      - {entry: hold-gate, line: "| 2 | one closed failure record |"}
+      - {entry: hold-reports, line: "| 1 | one closed failure record at three tiers |"}
+      - {entry: hold-reports, line: "| 3 | +24 h, on time |"}
+      - {entry: hold-reports-a, line: "| 1 | closed failure records at three tiers |"}
     rows: [GD-15, SV-18]
     severed: not stated
   SafetyInterlockRefusal:
@@ -396,7 +441,7 @@ rendered:
     egress-pane-api: [GatedRelease]
     egress-stub-sink: {infrastructure: "stands in for a destination in the twin"}
     electric-sync: [InformationPresentation]
-    faust-edge: [DataManipulation, PrognosticAssessment]
+    faust-edge: [DataManipulation, PrognosticAssessment, DeclaredAnalyticUnits]
     faust-regional: [HierarchicalAggregation]
     frontend: [InformationPresentation]
     images-pullable-1: {infrastructure: "pre-install hook that proves every image can be pulled"}
@@ -413,7 +458,7 @@ rendered:
     restate-hub: {infrastructure: "workflow engine at the hub"}
     restate-server: {infrastructure: "workflow engine at the edge"}
     sensor-ingest: [DataAcquisition]
-    tier-cm: [ConfigurationStatusAccounting]
+    tier-cm: [ConfigurationStatusAccounting, FailureReporting]
     tier-declaration-intake: [ArrivalDeclaration]
     tier-electric: [InformationPresentation]
     tier-frontend: [InformationPresentation]

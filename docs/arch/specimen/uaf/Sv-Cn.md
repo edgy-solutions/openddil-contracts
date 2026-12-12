@@ -1,6 +1,6 @@
 # Sample Fleet System: Services-Connectivity (Sv-Cn)
 
-built on OpenDDIL 0.1.161
+built on OpenDDIL 0.1.169
 
 The services this architecture offers across its boundary, which resources provide each, and what each carries. Nothing crosses a boundary ungated, and nothing that crosses is described as integrated until a conformance suite says so.
 

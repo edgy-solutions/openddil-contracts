@@ -1,6 +1,6 @@
 # Sample Fleet System: Resources-Information (Rs-If)
 
-built on OpenDDIL 0.1.161
+built on OpenDDIL 0.1.169
 
 The information as it exists on the wire: proto contracts, ontology files, and the kinds, routes and destinations a deployment declares. Which workload writes and reads each topic is in [Resources-Connectivity](../../views/Rs-Cn.md).
 
