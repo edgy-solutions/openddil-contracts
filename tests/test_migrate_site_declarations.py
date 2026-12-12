@@ -2,13 +2,18 @@
 
 Only the pure parts: reading sources out of pod specs, translation, overlap,
 the census diff, the prediction and its hash check, the session file. The
-cluster and HTTP paths have never run, and nothing here pretends otherwise.
+withheld check also runs through plan and load, over a stand-in cluster and a
+stand-in PEP. The real cluster and HTTP paths have never run, and nothing here
+pretends otherwise.
 """
+import contextlib
+import io
 import json
 import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -235,7 +240,7 @@ class Prediction(unittest.TestCase):
                                  {"door": "u2", "already_active": False}],
                 "for_person": [{"asset_id": "dis:1:1:7", "originator_nation": "BDR",
                                 "edge_id": "edge-a", "why": ""}],
-                "owed": []}
+                "owed": [], "needs_value_before_activation": {"entity": ["r1"], "refused": ["s1"]}}
 
     def test_counts_skip_already_active(self):
         p = m.build_prediction(self._plan(), "h1", "h2")
@@ -252,7 +257,8 @@ class Prediction(unittest.TestCase):
             (out / "census-before.json").write_text("{}", encoding="utf-8")
             with self.assertRaises(m.Refusal):
                 m.check_prediction(out)
-            pred = m.build_prediction({"declarations": [], "for_person": [], "owed": []},
+            pred = m.build_prediction({"declarations": [], "for_person": [], "owed": [],
+                                       "needs_value_before_activation": m.needs_value([])},
                                       m.sha256_file(out / "plan.json"),
                                       m.sha256_file(out / "census-before.json"))
             (out / "prediction.json").write_text(json.dumps(pred), encoding="utf-8")
@@ -266,6 +272,72 @@ class Prediction(unittest.TestCase):
              "labels": {"originator_nation": "ATL", "releasable_to": []}}
         b = dict(a, declared_by="x", declared_at="y", reason="z", replaces="w")
         self.assertEqual(m.canonical(a), m.canonical(b))
+
+
+class Dims(unittest.TestCase):
+    """DRAFT-SPEC-label-dims-site-and-census B5."""
+
+    def _planned(self):
+        s = src(ingest={"edge-a": rules(overrides={"dis:1:1:9": "exempt"},
+                                        rules_=[{"name": "r", "nation": "ATL",
+                                                 "match": {"geofence": BOX_A}}])},
+                sim={"edge_defaults": {"edge-a": "ATL"}, "document_default": None,
+                     "site_nation": None, "sites": {"depot-1": "BDR"}},
+                document={"default_originator_nation": "BDR"})
+        s["edges"] = ["edge-a"]
+        return m.translate(s, ["ATL", "BDR"])["declarations"]
+
+    def test_no_planned_declaration_has_dims(self):
+        planned = self._planned()
+        self.assertEqual(len(planned), 5)
+        self.assertNotIn("dims", json.dumps(planned))
+        self.assertNotIn("declared_under", json.dumps(planned))
+
+    def test_the_list_is_every_site_and_rule_and_no_exemption(self):
+        planned = self._planned()
+        nv = m.needs_value(planned)
+        self.assertEqual((len(nv["entity"]), len(nv["refused"])), (2, 2))
+        self.assertEqual(sorted(nv["entity"] + nv["refused"]),
+                         sorted(d["replaces"] for d in planned if d["kind"] != "exemption"))
+        text = "\n".join(m.needs_value_lines(nv))
+        for d in planned:
+            (self.assertIn if d["kind"] != "exemption" else self.assertNotIn)(d["replaces"], text)
+
+    def test_the_prediction_prints_the_list(self):
+        plan = {"declarations": [], "for_person": [], "owed": [],
+                "needs_value_before_activation": {"entity": ["rule-1"], "refused": ["spares-1"]}}
+        md = m.prediction_md(m.build_prediction(plan, "h1", "h2"))
+        self.assertIn("rule-1", md)
+        self.assertIn("spares-1", md)
+
+    class _Kube:
+        def __init__(self, held, rows):
+            self.held, self.rows = held, rows
+
+        def psql(self, pod, sql):
+            return ("t" if self.held else "f") if "to_regclass" in sql else self.rows
+
+    def test_plan_refuses_under_an_active_second_dimension_and_names_it(self):
+        with self.assertRaises(m.Refusal) as r:
+            m.require_nation_only(self._Kube(True, "pol:2\tdata_rights_holder\n"), ["pg-0"])
+        self.assertIn("pol:2", r.exception.reason)
+        self.assertIn("data_rights_holder", r.exception.reason)
+
+    def test_a_nation_only_policy_or_none_active_goes_on(self):
+        m.require_nation_only(self._Kube(True, "pol:1\t\n"), ["pg-0"])
+        m.require_nation_only(self._Kube(True, ""), ["pg-0"])
+
+    def test_a_store_without_the_held_table_is_refused_not_read_as_nation_only(self):
+        with self.assertRaises(m.Refusal):
+            m.require_nation_only(self._Kube(False, ""), ["pg-0"])
+
+    def test_one_superseded_with_dims_is_still_found_as_loaded(self):
+        planned = self._planned()[1]
+        held = dict(planned, labels=dict(planned["labels"], dims={"data_rights_holder": ["H1"]}),
+                    status="active")
+        self.assertEqual(m.canonical(planned), m.canonical(held))
+        other = dict(planned, labels=dict(planned["labels"], originator_nation="BDR"))
+        self.assertNotEqual(m.canonical(planned), m.canonical(other))
 
 
 class Route(unittest.TestCase):
@@ -287,6 +359,251 @@ class Route(unittest.TestCase):
             m.route([self._d("edge-b")], {"u1": {"edges": ["edge-a"]}})
         with self.assertRaises(m.Refusal):
             m.route([], {"u1": {"edges": ["edge-a"]}, "u2": {"edges": ["edge-a"]}})
+
+
+class Withheld(unittest.TestCase):
+    """DRAFT-SPEC-label-dims-site-and-census C6: a declaration the PEP hides from
+    the session's subject must halt the run, not be posted again."""
+    STORE = "x-tier-pg-a-0"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = pathlib.Path(tmp.name)
+        self.nations, self.holds, self.key_filter = {"ATL", "BDR"}, {"H1"}, True
+        self.tier, self.running, self.posts = "region-a", [self.STORE], []
+        self.boxes, self.fail, self.stored = [BOX_A], {}, True
+        self.rows = [self._row("sd:one", "ATL"), self._row("sd:two", "BDR"),
+                     self._row("sd:three", "ATL", holder="H1"),
+                     self._row("sd:four", "ATL", status="withdrawn"),
+                     self._row("sd:five", "CRD", tier="region-b")]
+        test = self
+
+        class Kube:
+            def __init__(self, context, namespace):
+                pass
+
+            def pods(self):
+                return {"items": [pod(n, {}) for n in test.running]
+                        + [pod("ingest", {"OPENDDIL_EDGE_ID": "edge-a",
+                                          "DIS_NATION_RULES": rules(rules_=[
+                                              {"name": f"r{i}", "nation": "ATL", "match": {"geofence": b}}
+                                              for i, b in enumerate(test.boxes)])})]}
+
+            def psql(self, pod_, sql):
+                if sql == m.ACTIVE_IDS:
+                    return "".join(f"{r['tier']}\t{r['id']}\n" for r in test.rows if r["status"] == "active")
+                return "t\n" if "to_regclass" in sql else ""
+
+        class Pep:
+            def __init__(self, url, session_file, ca):
+                pass
+
+            def describe(self):
+                return {"owning_tier": test.tier, "root": True, "edges": ["edge-a"],
+                        "declarations": [dict(r.get("stated", {}), declaration_id=r["id"], status=r["status"])
+                                         for r in test.rows if r["tier"] == test.tier and test._sees(r)]}
+
+            def post(self, decl):
+                return test._post(decl)
+
+        for name, stand_in in (("Kube", Kube), ("Pep", Pep), ("run_guard", lambda d: "ctx")):
+            p = mock.patch.object(m, name, stand_in)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _post(self, decl):
+        """The answer shapes of the PEP's POST /declarations/site (openddil-demo).
+        self.fail: post number -> an exception to raise or an answer to give."""
+        self.posts.append(decl["replaces"])
+        got = self.fail.get(len(self.posts))
+        if isinstance(got, Exception):
+            raise got
+        if got is not None:
+            return got
+        self._store(decl, f"sd:new{len(self.posts)}")
+        return 201, {"declared": {"declaration_id": f"sd:new{len(self.posts)}"},
+                     "superseded": None, "reference": "REF1"}
+
+    def _store(self, decl, id_):
+        if self.stored:
+            self.rows.append(dict(self._row(id_, "ATL"), stated={
+                k: decl[k] for k in ("kind", "scope", "match", "labels")}))
+
+    def _log(self):
+        (p,) = self.out.glob("load-log-*.json")
+        log = json.loads(p.read_text(encoding="utf-8"))
+        self.assertEqual(p.name, f"load-log-{m.sha256_file(self.out / 'plan.json')}.json")
+        return p, log
+
+    @staticmethod
+    def _row(id_, nation, holder=None, status="active", tier="region-a"):
+        return {"id": id_, "nation": nation, "holder": holder, "status": status, "tier": tier}
+
+    def _sees(self, r):
+        return r["nation"] in self.nations and (
+            not self.key_filter or r["holder"] is None or r["holder"] in self.holds)
+
+    def _run(self, step):
+        argv = [step, "--out", str(self.out)]
+        if step != "predict":
+            argv += ["--helm-dir", "h", "-n", "ns", "--pep", "http://p", "--session", "s"]
+        if step == "plan":
+            argv += ["--vocabulary", "ATL,BDR"]
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            return m.main(argv), err.getvalue()
+
+    def _refused(self, step, count):
+        code, err = self._run(step)
+        self.assertEqual(code, m.EXIT_REFUSED)
+        self.assertIn(f"declarations_withheld_from_subject: tier region-a: {count}\n", err)
+        self.assertNotIn("sd:", err)
+        self.assertEqual(self.posts, [])
+
+    def test_none_withheld_goes_on_to_the_post(self):
+        for step in ("plan", "predict", "load"):
+            self.assertEqual(self._run(step), (m.EXIT_OK, ""))
+        self.assertEqual(len(self.posts), 1)
+
+    def test_one_withheld_by_nation_refuses_with_the_key_filter_off(self):
+        self.key_filter, self.nations = False, {"ATL"}
+        self._refused("plan", 1)
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_one_withheld_by_the_key_filter_refuses(self):
+        self.holds = set()
+        self._refused("plan", 1)
+        self.key_filter = False  # the same subject, with the filter off
+        self.assertEqual(self._run("plan")[0], m.EXIT_OK)
+
+    def test_one_withheld_between_plan_and_load_refuses_before_the_first_post(self):
+        self._run("plan"), self._run("predict")
+        self.holds = set()
+        self._refused("load", 1)
+
+    def test_a_store_that_stopped_between_plan_and_load_refuses(self):
+        self._run("plan"), self._run("predict")
+        self.running = ["x-tier-pg-b-0"]
+        code, err = self._run("load")
+        self.assertEqual((code, self.posts), (m.EXIT_REFUSED, []))
+        self.assertIn(self.STORE, err)
+
+    def test_a_declaration_posted_between_plan_and_load_refuses(self):
+        self._run("plan"), self._run("predict")
+        self._store(json.loads((self.out / "plan.json").read_text())["declarations"][0], "sd:by-hand")
+        code, err = self._run("load")
+        self.assertEqual((code, self.posts), (m.EXIT_REFUSED, []))
+        self.assertIn("plan_out_of_date", err)
+        self.assertEqual(list(self.out.glob("load-log-*")), [])
+        for step in ("plan", "predict", "load"):
+            self.assertEqual(self._run(step), (m.EXIT_OK, ""))
+        self.assertEqual(self.posts, [])
+
+    def test_one_withdrawn_between_plan_and_load_refuses_and_is_not_skipped(self):
+        for step in ("plan", "predict", "load", "plan", "predict"):
+            self.assertEqual(self._run(step), (m.EXIT_OK, ""))
+        self.rows[-1]["status"] = "withdrawn"
+        code, err = self._run("load")
+        self.assertEqual((code, len(self.posts)), (m.EXIT_REFUSED, 1))
+        self.assertIn("plan_out_of_date", err)
+
+    def test_a_second_load_on_one_plan_refuses(self):
+        for step in ("plan", "predict", "load"):
+            self.assertEqual(self._run(step), (m.EXIT_OK, ""))
+        _, log = self._log()
+        self.assertEqual([(x["declaration_id"], x["reference"]) for x in log["loaded"]], [("sd:new1", "REF1")])
+        self.rows.pop()  # not stored yet: only the log knows
+        code, err = self._run("load")
+        self.assertEqual((code, len(self.posts)), (m.EXIT_REFUSED, 1))
+        self.assertIn("plan_already_loaded", err)
+
+    def test_a_first_post_refused_by_the_door_may_be_loaded_again(self):
+        self.fail = {1: (422, {"error": "site declaration refused", "cause": "c", "reference": "R"})}
+        self._run("plan"), self._run("predict")
+        self.assertEqual(self._run("load")[0], m.EXIT_REFUSED)
+        _, log = self._log()
+        self.assertEqual((log["refused"]["status"], log["refused"]["reason"], log["refused"]["reference"],
+                          log["unknown"], log["loaded"]), (422, "c", "R", [], []))
+        self.assertEqual(self._run("load"), (m.EXIT_OK, ""))
+
+    def test_a_connection_lost_on_the_second_of_three_posts(self):
+        self.boxes = [BOX_A, BOX_FAR, {"south": 40, "west": 40, "north": 50, "east": 50}]
+        self.fail = {2: ConnectionResetError()}
+        self._run("plan"), self._run("predict")
+        code, err = self._run("load")
+        self.assertEqual((code, len(self.posts)), (m.EXIT_REFUSED, 2))
+        self.assertIn("no answer (ConnectionResetError)", err)
+        path, log = self._log()
+        self.assertEqual([len(log[k]) for k in ("loaded", "unknown", "not_attempted")], [1, 1, 1])
+        self.assertIn("plan_already_loaded", self._run("load")[1])
+        self.assertIn("load_post_unknown", self._run("plan")[1])
+        log["unknown"] = []  # a person found that it was not stored
+        path.write_text(json.dumps(log), encoding="utf-8")
+        self.fail = {}
+        for step in ("plan", "predict", "load"):
+            self.assertEqual(self._run(step), (m.EXIT_OK, ""))
+        self.assertEqual(self.posts[2:], self.posts[1:2] + log["not_attempted"])
+        self.assertEqual(len(list(self.out.glob("load-log-*.json"))), 2)
+
+    def test_a_run_that_dies_in_a_post_leaves_it_as_unknown(self):
+        self._run("plan"), self._run("predict")
+        with mock.patch.object(self, "_post", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self._run("load")
+        self.assertEqual(len(self._log()[1]["unknown"]), 1)
+        self.assertIn("plan_already_loaded", self._run("load")[1])
+
+    def test_an_answer_that_does_not_settle_it_is_unknown(self):
+        for got in ((502, {"cause": "declaration intake unreachable: TimeoutError"}), (201, {}), (302, {})):
+            with self.subTest(got[0]):
+                for p in self.out.iterdir():
+                    p.unlink()
+                self.posts, self.fail = [], {1: got}
+                self._run("plan"), self._run("predict")
+                self.assertEqual(self._run("load")[0], m.EXIT_REFUSED)
+                self.assertEqual(len(self._log()[1]["unknown"]), 1)
+
+    def test_a_new_plan_waits_for_the_loaded_id_to_appear(self):
+        self.stored = False
+        for step in ("plan", "predict", "load"):
+            self.assertEqual(self._run(step), (m.EXIT_OK, ""))
+        before = (self.out / "plan.json").read_bytes()
+        code, err = self._run("plan")
+        self.assertEqual(code, m.EXIT_REFUSED)
+        self.assertIn("loaded_not_yet_visible", err)
+        self.assertEqual((self.out / "plan.json").read_bytes(), before)
+        for status in ("active", "withdrawn"):
+            self.rows = [self._row("sd:new1", "ATL", status=status)]
+            self.assertEqual(self._run("plan"), (m.EXIT_OK, ""))
+
+    def test_a_log_that_does_not_read_refuses_both_steps(self):
+        self._run("plan"), self._run("predict")
+        (self.out / "load-log-x.json").write_text("{", encoding="utf-8")
+        for step in ("plan", "load"):
+            code, err = self._run(step)
+            self.assertEqual((code, self.posts), (m.EXIT_REFUSED, []))
+            self.assertIn("load-log-x.json", err)
+
+    def test_a_door_with_no_pep_refuses_before_the_first_post(self):
+        self._run("plan"), self._run("predict")
+        p = self.out / "plan.json"
+        p.write_text(p.read_text(encoding="utf-8").replace("http://p", "http://q"), encoding="utf-8")
+        self._run("predict")
+        code, err = self._run("load")
+        self.assertEqual((code, self.posts), (m.EXIT_REFUSED, []))
+        self.assertIn("no --pep on this run for: http://q", err)
+
+    def test_an_answer_with_no_owning_tier_refuses(self):
+        self.tier = None
+        self.assertEqual(self._run("plan")[0], m.EXIT_REFUSED)
+
+    def test_every_tier_short_is_named_and_the_stores_are_taken_together(self):
+        class Kube:
+            def psql(self, pod_, sql):
+                return {"a": "t1\tx\nt2\ty\n", "b": "t1\tz\n"}[pod_]
+        with self.assertRaises(m.Refusal) as r:
+            m.require_all_visible(Kube(), ["a", "b"], {"u1": {"owning_tier": "t1"}, "u2": {"owning_tier": "t2"}})
+        self.assertEqual(r.exception.reason, "declarations_withheld_from_subject: tier t1: 2, tier t2: 1")
 
 
 class SessionFile(unittest.TestCase):
