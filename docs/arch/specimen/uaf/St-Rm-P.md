@@ -35,7 +35,7 @@ Phases: 7 measured, 9 built unmeasured, 8 accepted design, 5 proposed, 2 row.
 | DeclaredCards | Operator interaction | proposed | not measured | - | ADR-0058 §1, ADR-0058 §2a | SV-15 |
 | SustainmentFeasibility | Anticipated | row | not measured | - | - | AE-3, AE-5, GD-10, SV-16 |
 | AdvisoryProvenance | Anticipated | row | not measured | - | - | AE-2, SV-17 |
-| OfflineIntentReconciliation | Anticipated | accepted design | not measured | - | ADR-0040 §4, ADR-0042 §1 | - |
+| OfflineIntentReconciliation | Anticipated | accepted design | not measured | - | ADR-0040 §4, ADR-0042 §1, ADR-0062 §3 | - |
 | FailureReporting | Anticipated | accepted design | not measured | - | ADR-0051 §1, ADR-0051 §6 | GD-15, SV-18 |
 | SafetyInterlockRefusal | Anticipated | accepted design | not measured | - | ADR-0052 §2, ADR-0052 §6 | GD-16, SV-19 |
 | DisagreementDetection | Anticipated | accepted design | not measured | - | ADR-0053 §1, ADR-0053 §4 | GD-17, SV-20 |

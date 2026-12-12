@@ -1,6 +1,6 @@
 # ADR-0052 — Safety states as declared findings, and work release refused by named live state
 
-**Cites:** `invincible-agent/docs/adr/ADR-0063-field-kinds-from-openddil.md` at `46df482`
+**Cites:** `invincible-agent/docs/adr/ADR-0063-field-kinds-from-openddil.md` at `74b48f6`
 
 ## Status
 
