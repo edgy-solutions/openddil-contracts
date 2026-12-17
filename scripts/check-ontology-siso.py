@@ -40,6 +40,8 @@ import hashlib
 import pathlib
 import sys
 import urllib.request
+
+from tls_context import tls_context
 import xml.etree.ElementTree as ET
 
 import yaml
@@ -64,7 +66,7 @@ def fetch_siso(local: str | None) -> bytes:
     if local:
         data = pathlib.Path(local).read_bytes()
     else:
-        with urllib.request.urlopen(SISO_URL, timeout=120) as resp:
+        with urllib.request.urlopen(SISO_URL, timeout=120, context=tls_context()) as resp:
             data = resp.read()
     digest = hashlib.sha256(data).hexdigest()
     if digest != SISO_SHA256:

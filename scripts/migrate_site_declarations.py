@@ -41,11 +41,12 @@ import hashlib
 import json
 import pathlib
 import re
-import ssl
 import subprocess
 import sys
 import urllib.error
 import urllib.request
+
+from tls_context import tls_context
 
 EXIT_OK = 0
 EXIT_DIFF = 1          # verify: the census or a citation does not match
@@ -531,7 +532,7 @@ class Pep:
     def __init__(self, url: str, session_file: pathlib.Path, ca: str | None):
         self.url = url.rstrip("/")
         self.cookie = first_line(session_file)
-        self.ctx = ssl.create_default_context(cafile=ca) if ca else None
+        self.ctx = tls_context(ca)
 
     def _req(self, method: str, body: dict | None = None) -> tuple[int, dict]:
         req = urllib.request.Request(
@@ -729,7 +730,7 @@ def step_load(args) -> int:
 
 
 def read_metric(url: str, name: str) -> dict[str, float]:
-    with urllib.request.urlopen(url, timeout=15) as r:
+    with urllib.request.urlopen(url, timeout=15, context=tls_context()) as r:
         text = r.read().decode()
     out = {}
     for m in re.finditer(rf'^{re.escape(name)}\{{source="([^"]+)"\}} (\S+)$', text, re.M):
