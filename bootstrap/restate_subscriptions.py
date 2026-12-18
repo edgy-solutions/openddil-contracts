@@ -23,6 +23,7 @@ Mounting:
 from __future__ import annotations
 
 import json
+import ssl
 import logging
 import time
 import urllib.error
@@ -48,6 +49,14 @@ class Subscription:
     consumer_group: str
 
 
+def _tls_context() -> ssl.SSLContext:
+    # Self-contained module (shipped alone in the bootstrap image).
+    ctx = ssl.create_default_context()
+    # tls-minimum: set inline
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    return ctx
+
+
 # ---------------------------------------------------------------------------
 # Small HTTP helpers (stdlib only — no requests)
 # ---------------------------------------------------------------------------
@@ -60,7 +69,7 @@ def _http_request(method: str, url: str, body: dict | None = None,
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=_tls_context()) as resp:
             return resp.getcode(), resp.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()

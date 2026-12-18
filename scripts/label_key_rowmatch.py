@@ -34,12 +34,13 @@ import hashlib
 import json
 import pathlib
 import re
-import ssl
 import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from tls_context import tls_context
 
 _HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
@@ -314,7 +315,7 @@ def read_store(st: Store, viewers: dict[str, list[str]]) -> dict:
 # --------------------------------------------------------------------------
 
 def http_get(url: str, headers: dict, ca: str | None = None) -> tuple[int, dict, bytes]:
-    ctx = ssl.create_default_context(cafile=ca) if ca else None
+    ctx = tls_context(ca)
     req = urllib.request.Request(url, method="GET", headers=headers)
     try:
         with urllib.request.urlopen(req, context=ctx, timeout=60) as r:
