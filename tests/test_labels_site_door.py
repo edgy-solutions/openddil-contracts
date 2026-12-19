@@ -28,9 +28,9 @@ REFUSED = DoorRefused("role_not_named_for_dimension", H)
 
 
 def test_a_supervisor_states_a_holder_and_needs_the_named_role_for_an_empty_set():
-    assert site({H: ["H1"]}) == DoorAccepted(A, {H: ["H1"]}, ())
+    assert site({H: ["H1"]}) == DoorAccepted(A, {H: ["H1"]}, (), ())
     assert site({H: []}) == REFUSED
-    assert site({H: []}, role=NAMED) == DoorAccepted(A, {H: []}, (H,))
+    assert site({H: []}, role=NAMED) == DoorAccepted(A, {H: []}, (H,), ((H, "central"),))
 
 
 @pytest.mark.parametrize("dims, reason, dimension", [
@@ -49,29 +49,29 @@ def test_dims_are_refused_for_records_whose_writers_carry_no_body(records):
 
 @pytest.mark.parametrize("records", [["logistics"], ["spares"], ["logistics", "spares"]])
 def test_dimension_missing_does_not_apply_to_records_that_carry_no_body(records):
-    assert site(None, records=records) == DoorAccepted(A, {}, ())
+    assert site(None, records=records) == DoorAccepted(A, {}, (), ())
 
 
 def test_an_exemption_carries_no_dims():
     assert site({H: ["H1"]}, kind="exemption", records=()) == DoorRefused("dims_not_carried", None)
-    assert site(None, kind="exemption", records=()) == DoorAccepted(A, {}, ())
+    assert site(None, kind="exemption", records=()) == DoorAccepted(A, {}, (), ())
 
 
 def test_a_supersede_with_a_value_removed_needs_the_named_role():
     old = ({H: ["H1", "H2"]}, A, True)
     assert site({H: ["H1"]}, replaced=old) == REFUSED
-    assert site({H: ["H1"]}, replaced=old, role=NAMED) == DoorAccepted(A, {H: ["H1"]}, (H,))
-    assert site({H: ["H1", "H2"]}, replaced=({H: ["H1"]}, A, True)) == DoorAccepted(A, {H: ["H1", "H2"]}, ())
+    assert site({H: ["H1"]}, replaced=old, role=NAMED) == DoorAccepted(A, {H: ["H1"]}, (H,), ((H, "central"),))
+    assert site({H: ["H1", "H2"]}, replaced=({H: ["H1"]}, A, True)) == DoorAccepted(A, {H: ["H1", "H2"]}, (), ())
 
 
 def test_a_supersede_that_covers_other_records_counts_as_a_withdrawal():
     old = ({H: ["H1"]}, A, False)
     assert site({H: ["H1"]}, replaced=old) == REFUSED
-    assert site({H: ["H1"]}, replaced=old, role=NAMED) == DoorAccepted(A, {H: ["H1"]}, ())
+    assert site({H: ["H1"]}, replaced=old, role=NAMED) == DoorAccepted(A, {H: ["H1"]}, (), ())
     assert site(None, records=["logistics"], replaced=old) == REFUSED
     assert site(None, kind="exemption", records=(), replaced=old) == REFUSED
     # Nothing was named, so there is nothing to lose.
-    assert site({H: ["H1"]}, replaced=(None, None, False)) == DoorAccepted(A, {H: ["H1"]}, ())
+    assert site({H: ["H1"]}, replaced=(None, None, False)) == DoorAccepted(A, {H: ["H1"]}, (), ())
 
 
 def test_withdrawing_a_declaration_that_names_a_holder_needs_the_named_role():
@@ -107,3 +107,18 @@ def test_never_raises_and_never_echoes_a_value():
     assert check_site_withdrawal({H: ["H1"]}, None, A, declared_under=None, role="x") == bad
     assert "H1" not in repr(site({H: ["H1"]}, replaced=({H: ["H1", "H2"]}, A, False)))
     assert PENDING.policy_id == B
+
+
+def test_the_site_door_stays_central_only_under_a_holder_scoped_policy():
+    # Holder-scoped widening applies to the asset declare and amend doors only.
+    # A site declaration has no stewards, so a holder-scoped role cannot remove
+    # a holder here; the central role still can.
+    from test_labels_door import REGISTRAR, STEWARD, _held
+    held = _held(False)
+    old = ({H: ["H1", "H2"]}, A, True)
+
+    def run(role):
+        return check_site_dims({H: ["H1"]}, held, A, kind="site", records=["entity"], replaced=old, role=role)
+
+    assert run(STEWARD) == DoorRefused("value_not_stewarded", H)
+    assert run(REGISTRAR) == DoorAccepted(A, {H: ["H1"]}, (H,), ((H, "central"),))
