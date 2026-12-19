@@ -47,7 +47,7 @@ HELD = {A: ACTIVE, B: PENDING}
 
 
 def run(dims, stored=None, role="supervisor", held=None, active=A):
-    return check_dims(dims, held or HELD, active, stored=stored, role=role)
+    return check_dims(dims, held or HELD, active, stored=stored, role=role, stewards={})
 
 
 def refused(res, reason, dimension):
@@ -56,7 +56,7 @@ def refused(res, reason, dimension):
 
 def test_plain_accept_sorts_list():
     res = run({"data_rights_holder": ["H2", "H1"]}, role=None)
-    assert res == DoorAccepted(A, {"data_rights_holder": ["H1", "H2"]}, ())
+    assert res == DoorAccepted(A, {"data_rights_holder": ["H1", "H2"]}, (), ())
 
 
 def test_none_dims_reads_as_empty_then_missing():
@@ -144,7 +144,7 @@ def test_no_dims_for_nation_only_active_policy():
     d["policy"]["dimensions"].pop(1)
     nat = policy_from_data(d)
     res = run({}, held={A: nat}, role=None)
-    assert res == DoorAccepted(A, {}, ())
+    assert res == DoorAccepted(A, {}, (), ())
 
 
 def test_addition_by_any_role_accepted_not_widened():
@@ -194,7 +194,7 @@ def test_dropped_key_with_nation_only_active_needs_role():
     stored = {"data_rights_holder": ["H1", "H2"]}
     refused(run({}, stored=stored, held=held, role="clerk"), "role_not_named_for_dimension", "data_rights_holder")
     res = run({}, stored=stored, held=held, role="supervisor")
-    assert res == DoorAccepted(A, {}, ("data_rights_holder",))
+    assert res == DoorAccepted(A, {}, ("data_rights_holder",), (("data_rights_holder", "central"),))
 
 
 def test_dropped_key_no_policy_declares_it_refused():
@@ -235,9 +235,9 @@ def test_permissive_unchanged_not_widening_but_change_is():
 
 def test_unknown_active_id_and_internal_errors():
     refused(run({}, active="urn:oid:9"), "dims_malformed", None)
-    refused(check_dims({}, None, A, stored=None, role=None), "dims_malformed", None)
+    refused(check_dims({}, None, A, stored=None, role=None, stewards={}), "dims_malformed", None)
     refused(run({"data_rights_holder": []}, stored=5), "dims_malformed", None)
-    refused(check_dims({"data_rights_holder": []}, {A: object()}, A, stored=None, role=None), "dims_malformed", None)
+    refused(check_dims({"data_rights_holder": []}, {A: object()}, A, stored=None, role=None, stewards={}), "dims_malformed", None)
 
 
 def test_nothing_echoes_a_value():
@@ -274,3 +274,156 @@ def test_a_pending_type_change_is_judged_under_both_types():
     dims = {"data_rights_holder": ["H1", "H2"], "program": ["P1"]}
     refused(run(dims, {"data_rights_holder": ["H1"], "program": ["P1"]}, role="operator", held=held),
             "role_not_named_for_dimension", "data_rights_holder")
+
+
+# Holder-scoped widening: a steward role removes only the values it stewards.
+REGISTRAR = "rights-registrar"
+STEWARD = "rights-steward"
+
+
+def _hpolicy(pid, at, holder_roles=(STEWARD,), roles=(REGISTRAR,)):
+    d = copy.deepcopy(BASE)
+    p = d["policy"]
+    p["id"] = pid
+    p["declared_at"] = at
+    p["dimensions"][1]["widen_roles"] = list(roles)
+    p["dimensions"][1]["holder_widen_roles"] = list(holder_roles)
+    return p, d
+
+
+def _held(two):
+    _, da = _hpolicy(A, "2026-12-02T04:10:00Z")
+    held = {A: policy_from_data(da)}
+    if two:
+        _, db = _hpolicy(B, PENDING_AT)
+        # a pending policy that also declares a second dimension, so it is the chosen one
+        db["policy"]["dimensions"].append(PROGRAM)
+        held[B] = policy_from_data(db)
+    return held
+
+
+def hrun(dims, stored, role, stewards, two, held=None):
+    held = held or _held(two)
+    dims = dict(dims)
+    stored = None if stored is None else dict(stored)
+    if two:
+        dims["program"] = ["P1"]
+        stored = dict(stored or {}, program=["P1"])
+    return check_dims(dims, held, A, stored=stored, role=role, stewards=stewards)
+
+
+DRH = "data_rights_holder"
+BOTH = pytest.mark.parametrize("two", [False, True], ids=["one-policy", "two-policies"])
+
+
+@BOTH
+def test_steward_removes_own_holder_from_a_set(two):
+    r = hrun({DRH: ["H2"]}, {DRH: ["H1", "H2"]}, STEWARD, {DRH: ["H1"]}, two)
+    assert isinstance(r, DoorAccepted)
+    assert r.widened == (DRH,)
+    assert r.authority == ((DRH, "holder"),)
+    assert (r.declared_under == B) is two
+
+
+@BOTH
+def test_steward_cannot_remove_another_holder(two):
+    r = hrun({DRH: ["H1"]}, {DRH: ["H1", "H2"]}, STEWARD, {DRH: ["H1"]}, two)
+    refused(r, "value_not_stewarded", DRH)
+
+
+@BOTH
+def test_last_holder_removal_needs_central(two):
+    r = hrun({DRH: []}, {DRH: ["H1"]}, STEWARD, {DRH: ["H1"]}, two)
+    refused(r, "value_not_stewarded", DRH)
+    r = hrun({DRH: []}, {DRH: ["H1"]}, REGISTRAR, {}, two)
+    assert r.authority == ((DRH, "central"),)
+
+
+@BOTH
+def test_first_empty_declaration_needs_central(two):
+    refused(hrun({DRH: []}, None, STEWARD, {DRH: ["H1"]}, two), "value_not_stewarded", DRH)
+    r = hrun({DRH: []}, None, REGISTRAR, {}, two)
+    assert r.widened == (DRH,) and r.authority == ((DRH, "central"),)
+
+
+def test_key_removed_needs_central():
+    # The active policy declares only nation, so the key can go; the policy that declares it judges.
+    d = copy.deepcopy(BASE)
+    d["policy"]["dimensions"].pop(1)
+    _, db = _hpolicy(B, PENDING_AT)
+    held = {A: policy_from_data(d), B: policy_from_data(db)}
+    stored = {DRH: ["H1"]}
+    r = check_dims({}, held, A, stored=stored, role=STEWARD, stewards={DRH: ["H1"]})
+    refused(r, "value_not_stewarded", DRH)
+    r = check_dims({}, held, A, stored=stored, role=REGISTRAR, stewards={})
+    assert r.widened == (DRH,) and r.authority == ((DRH, "central"),)
+
+
+@BOTH
+def test_registrar_removes_one_holder_centrally(two):
+    r = hrun({DRH: ["H1"]}, {DRH: ["H1", "H2"]}, REGISTRAR, {}, two)
+    assert r.widened == (DRH,) and r.authority == ((DRH, "central"),)
+
+
+@pytest.mark.parametrize("role", [None, STEWARD, REGISTRAR, "clerk"])
+@BOTH
+def test_adding_a_holder_needs_no_role(two, role):
+    r = hrun({DRH: ["H1", "H2"]}, {DRH: ["H1"]}, role, {}, two)
+    assert isinstance(r, DoorAccepted)
+    assert r.widened == () and r.authority == ()
+
+
+@BOTH
+def test_a_role_on_neither_list_is_refused(two):
+    for dims, stored in (({DRH: ["H2"]}, {DRH: ["H1", "H2"]}), ({DRH: []}, None), ({DRH: []}, {DRH: ["H1"]})):
+        r = hrun(dims, stored, "clerk", {DRH: ["H1"]}, two)
+        refused(r, "role_not_named_for_dimension", DRH)
+    refused(hrun({DRH: ["H2"]}, {DRH: ["H1", "H2"]}, None, {DRH: ["H1"]}, two), "role_not_named_for_dimension", DRH)
+
+
+@BOTH
+@pytest.mark.parametrize("stewards", [[], ["H1"], {"k": "H1"}, {"k": [1]}, {1: ["H1"]}, None])
+def test_stewards_malformed_is_refused_not_raised(two, stewards):
+    r = hrun({DRH: ["H2"]}, {DRH: ["H1", "H2"]}, STEWARD, stewards, two)
+    refused(r, "dims_malformed", None)
+
+
+@BOTH
+def test_no_refusal_carries_a_value(two):
+    cases = [
+        hrun({DRH: ["H1"]}, {DRH: ["H1", "H2"]}, STEWARD, {DRH: ["H1"]}, two),
+        hrun({DRH: []}, {DRH: ["H1"]}, STEWARD, {DRH: ["H1"]}, two),
+        hrun({DRH: []}, None, STEWARD, {DRH: ["H1"]}, two),
+        hrun({DRH: ["H2"]}, {DRH: ["H1", "H2"]}, "clerk", {DRH: ["H1"]}, two),
+        hrun({DRH: ["H2"]}, {DRH: ["H1", "H2"]}, STEWARD, {"k": [1]}, two),
+    ]
+    for r in cases:
+        assert isinstance(r, DoorRefused)
+        text = repr(r).replace(DRH, "")
+        for v in VALUES + (STEWARD, REGISTRAR):
+            assert v not in text
+
+
+def test_two_judges_one_naming_the_steward_role_is_refused():
+    _, da = _hpolicy(A, "2026-12-02T04:10:00Z", holder_roles=())
+    _, db = _hpolicy(B, PENDING_AT)
+    db["policy"]["dimensions"].append(PROGRAM)
+    held = {A: policy_from_data(da), B: policy_from_data(db)}
+    dims = {DRH: ["H2"], "program": ["P1"]}
+    stored = {DRH: ["H1", "H2"], "program": ["P1"]}
+    r = check_dims(dims, held, A, stored=stored, role=STEWARD, stewards={DRH: ["H1"]})
+    refused(r, "value_not_stewarded", DRH)
+    # the one policy that names it cannot carry the other
+    r = check_dims(dims, held, A, stored=stored, role="clerk", stewards={DRH: ["H1"]})
+    refused(r, "role_not_named_for_dimension", DRH)
+
+
+def test_mixed_judges_central_in_one_holder_in_the_other_reports_holder():
+    _, da = _hpolicy(A, "2026-12-02T04:10:00Z", holder_roles=(), roles=(STEWARD,))
+    _, db = _hpolicy(B, PENDING_AT)
+    db["policy"]["dimensions"].append(PROGRAM)
+    held = {A: policy_from_data(da), B: policy_from_data(db)}
+    dims = {DRH: ["H2"], "program": ["P1"]}
+    stored = {DRH: ["H1", "H2"], "program": ["P1"]}
+    r = check_dims(dims, held, A, stored=stored, role=STEWARD, stewards={DRH: ["H1"]})
+    assert r.authority == ((DRH, "holder"),)

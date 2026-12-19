@@ -303,3 +303,56 @@ def test_widen_roles_loaded_and_empty_ok():
     p = load_policy(EXAMPLE)
     assert p.widen_roles == {"nation": (), "data_rights_holder": ("supervisor",)}
     assert policy_from_data(mut(_roles(1, []))).widen_roles["data_rights_holder"] == ()
+
+
+def _holder(i, value):
+    return lambda p: p["dimensions"][i].__setitem__("holder_widen_roles", value)
+
+
+def _holder_on_type(typ, value):
+    def f(p):
+        p["dimensions"][1]["type"] = typ
+        p["dimensions"][1]["holder_widen_roles"] = value
+
+    return f
+
+
+HOLDER_PATH = "policy.dimensions[%d].holder_widen_roles"
+HOLDER_CASES = [
+    ("holder_nation", lambda: mut(_holder(0, ["rights-steward"])), 0),
+    ("holder_nation_empty", lambda: mut(_holder(0, [])), 0),
+    ("holder_hierarchical", lambda: mut(_holder_on_type("hierarchical", ["rights-steward"])), 1),
+    ("holder_permissive", lambda: mut(_holder_on_type("permissive", ["rights-steward"])), 1),
+    ("holder_not_list", lambda: mut(_holder(1, "rights-steward")), 1),
+    ("holder_not_str", lambda: mut(_holder(1, [5])), 1),
+    ("holder_duplicate", lambda: mut(_holder(1, ["a", "a"])), 1),
+    ("holder_bad_format", lambda: mut(_holder(1, ["Sup"])), 1),
+    ("holder_also_central", lambda: mut(_holder(1, ["supervisor"])), 1),
+]
+
+
+@pytest.mark.parametrize("name,make,i", HOLDER_CASES, ids=[c[0] for c in HOLDER_CASES])
+def test_holder_widen_roles_refusals(name, make, i):
+    err = problems_of(make())
+    assert (HOLDER_PATH % i, "member_malformed") in pairs(err)
+    assert "rights-steward" not in str(err).replace("holder_widen_roles", "")
+
+
+def test_holder_widen_roles_absent_loads_empty():
+    p = load_policy(EXAMPLE)
+    assert not any(p.holder_widen_roles.values())
+    assert p.holder_widen_roles.get("data_rights_holder", ()) == ()
+
+
+@pytest.mark.parametrize("typ", ["restrictive", "exclusionary"])
+def test_holder_widen_roles_loads_on_restrictive_and_exclusionary(typ):
+    p = policy_from_data(mut(_holder_on_type(typ, ["rights-steward"])))
+    assert p.holder_widen_roles["data_rights_holder"] == ("rights-steward",)
+    assert p.holder_widen_roles["nation"] == ()
+    assert p.widen_roles["data_rights_holder"] == ("supervisor",)
+
+
+def test_holder_widen_roles_does_not_change_the_policy_id():
+    plain = load_policy(EXAMPLE)
+    with_it = policy_from_data(mut(_holder(1, ["rights-steward"])))
+    assert plain.policy_id == with_it.policy_id
