@@ -2,8 +2,8 @@
 
 testdata/policy-first-dimension.second-lab-holder-scoped.json is a byte copy of the second
 lab's adopted file, pinned by sha256. It carries `widen_roles` and `holder_widen_roles`.
-The labels library accepts `holder_widen_roles` from ee5bd3b and `widen_roles` from 9855f2a;
-a library older than ee5bd3b refuses this file.
+The labels library accepts `holder_widen_roles` from ee5bd3b and `widen_roles` from fe59e6c (#74);
+a library older than ee5bd3b refuses this file (9855f2a refuses `widen_roles` as well).
 """
 
 import hashlib
