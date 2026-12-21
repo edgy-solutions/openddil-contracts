@@ -21,6 +21,14 @@ message LinkHeartbeat {
   google.protobuf.Timestamp emitted_at = 2; // sender's clock, informational only
   LinkTraffic traffic = 3;                  // whether data was flowing when emitted
   int64 bridge_lag = 4;                     // relay consumer-group lag at emit time; -1 = unknown
+  // Goes up by one per heartbeat, per sender process, and starts at 1. Zero means
+  // the sender does not set it (an older sender). A receiver treats a missing seq
+  // as "loss unknown", never as "no loss".
+  uint64 seq = 5;
+  // A random id chosen at each sender start, so a seq reset after a restart is
+  // not read as loss. Empty means an older sender. A receiver treats a missing
+  // boot_id as "loss unknown", never as "no loss".
+  string boot_id = 6;
 }
 
 // Whether the tier's source topics were moving, so a quiet link can be told

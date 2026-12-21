@@ -33,3 +33,25 @@ def test_link_traffic_unspecified_is_zero():
 
     assert pb.LINK_TRAFFIC_UNSPECIFIED == 0
     assert pb.LinkHeartbeat().traffic == pb.LINK_TRAFFIC_UNSPECIFIED
+
+
+def test_link_heartbeat_seq_and_boot_id_roundtrip():
+    from openddil.link.v1 import link_heartbeat_pb2 as pb
+
+    msg = pb.LinkHeartbeat(link_id="edge-x", seq=7, boot_id="b-123")
+    parsed = pb.LinkHeartbeat()
+    parsed.ParseFromString(msg.SerializeToString())
+
+    assert parsed.seq == 7
+    assert parsed.boot_id == "b-123"
+
+
+def test_link_heartbeat_without_seq_parses_as_zero_and_empty():
+    from openddil.link.v1 import link_heartbeat_pb2 as pb
+
+    msg = pb.LinkHeartbeat(link_id="edge-x", bridge_lag=0)
+    parsed = pb.LinkHeartbeat()
+    parsed.ParseFromString(msg.SerializeToString())
+
+    assert parsed.seq == 0
+    assert parsed.boot_id == ""

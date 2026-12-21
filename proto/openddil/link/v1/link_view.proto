@@ -1,0 +1,76 @@
+syntax = "proto3";
+package openddil.link.v1;
+
+import "google/protobuf/timestamp.proto";
+import "openddil/link/v1/link_heartbeat.proto";
+
+// =============================================================================
+// LINK VIEW — what one vantage knows about one link
+// =============================================================================
+//
+// One record per link per vantage. It is computed from heartbeat arrival times
+// on the receiver's OWN clock, never from the sender's emitted_at. The view is
+// the same wherever it is read; OpenTelemetry and tables only carry it, they do
+// not decide it.
+//
+// A condition an adapter has imposed (a sever, added latency) is shown beside
+// the state in `imposed`. It is never an input to the state.
+message LinkView {
+  string link_id = 1;                          // the child tier's id; the key
+  string parent_id = 2;                        // the tier that receives the heartbeat
+  string bearer = 3;                           // the path; "default" until a delivery has two
+  LinkVantage vantage = 4;                     // whose view this is
+  LinkState state = 5;
+  LinkReason reason = 6;                       // UNSPECIFIED only when state is UP or IDLE
+  google.protobuf.Timestamp last_heard_at = 7; // receiver wall clock at the last arrival; never emitted_at
+  double heartbeat_age_s = 8;                  // since that arrival, receiver monotonic clock
+  int64 backlog = 9;                           // relay lag at the child, records; -1 unknown
+  LinkTraffic traffic = 10;                    // reuse the enum in link_heartbeat.proto
+  optional double loss_ratio = 11;             // absent when unknown; never 0 by default
+  optional double throughput_bps = 12;         // absent when not measured
+  google.protobuf.Timestamp decided_at = 13;   // a view older than thresholds.down_after_s is stale
+  repeated LinkCondition imposed = 14;         // shown beside the state, never used to decide it
+  LinkThresholds thresholds = 15;              // the thresholds this view was decided with
+}
+
+// A condition an adapter has imposed on the link.
+message LinkCondition {
+  string condition = 1;   // e.g. "sever", "latency", "bandwidth"
+  string source = 2;      // the adapter: "toxiproxy", "tc", "equipment"
+}
+
+// The thresholds a view was decided with.
+message LinkThresholds {
+  double heartbeat_period_s = 1;
+  double relay_commit_period_s = 2;
+  double down_after_s = 3;
+  double fresh_max_age_s = 4;
+  uint32 restore_arrivals = 5;
+  double loss_ratio_max = 6;
+  uint32 loss_window = 7;
+}
+
+enum LinkState {
+  LINK_STATE_UNSPECIFIED = 0;  // not set; a consumer reads it as UNKNOWN
+  LINK_STATE_UNKNOWN = 1;      // warm-up: nothing heard yet, inside down_after
+  LINK_STATE_UP = 2;
+  LINK_STATE_IDLE = 3;         // fresh, sources idle, and idle is not against a declaration
+  LINK_STATE_DEGRADED = 4;
+  LINK_STATE_DOWN = 5;
+}
+
+enum LinkReason {
+  LINK_REASON_UNSPECIFIED = 0; // none: the state is UP or IDLE
+  LINK_REASON_WARM_UP = 1;
+  LINK_REASON_UNHEARD = 2;     // DOWN: no arrival for down_after_s
+  LINK_REASON_RESTORING = 3;   // DOWN: fresh arrivals, fewer than restore_arrivals in a row
+  LINK_REASON_LAGGING = 4;     // DEGRADED
+  LINK_REASON_LOSSY = 5;       // DEGRADED
+  LINK_REASON_SILENT = 6;      // DEGRADED: idle against a declaration that the link is active
+}
+
+enum LinkVantage {
+  LINK_VANTAGE_UNSPECIFIED = 0;
+  LINK_VANTAGE_PARENT = 1;     // decided from heartbeat arrivals at the parent
+  LINK_VANTAGE_CHILD = 2;      // decided from the child's relay commits
+}
