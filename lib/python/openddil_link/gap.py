@@ -1,0 +1,115 @@
+"""The gap rule (design section 1, "Heartbeat changes").
+
+A relay that buffers during a cut delivers the held heartbeats late, in order,
+after the heal. A gap in seq is therefore not loss until the relay has caught
+up. The rule, within one boot_id:
+
+  A seq is missing when it lies between that boot's lowest and highest seen seq
+  and has not arrived. It is LOST only when both hold:
+    - a later seq from the SAME boot_id has arrived carrying bridge_lag == 0;
+    - now minus that arrival's arrival time is at least fresh_max_age_s.
+  Otherwise it is IN FLIGHT.
+
+Seqs below a boot's lowest seen seq are never counted (the receiver may have
+started late). A missing seq whose only later arrivals come from another
+boot_id stays in flight: another boot's lag says nothing about this boot's
+relay backlog.
+
+loss_ratio = lost / (received + lost) over the most recent loss_window decided
+seqs (received or lost; in-flight ones are excluded), ordered by boot (in the
+order of each boot's first arrival), then by seq. It is None when fewer than
+loss_window seqs are decided, or when only older-sender arrivals were seen. It
+is never 0 by default.
+
+Memory: received seqs older than the loss_window-th most recent received seq
+can never fall in the window (the window takes the most recent decided seqs,
+and that many received ones already sit above them), so they are dropped. The
+stored seqs stay at about loss_window. received, lost and in_flight in a tally
+count what is retained, which covers at least the window.
+"""
+
+from collections import deque
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class GapTally:
+    received: int
+    lost: int
+    in_flight: int
+    loss_ratio: float | None
+
+
+class GapTracker:
+    """One per link."""
+
+    _TOMBSTONES = 1024
+
+    def __init__(self, fresh_max_age_s: float, loss_window: int):
+        self._fresh = fresh_max_age_s
+        self._window = loss_window
+        # boot_id -> {seq: (arrived_at_s, bridge_lag)}; dict order = boot first arrival
+        self._boots: dict[str, dict[int, tuple[float, int]]] = {}
+        self._dropped: deque[str] = deque(maxlen=self._TOMBSTONES)
+        self.saw_unsequenced = False
+
+    @property
+    def stored_seqs(self) -> int:
+        return sum(len(b) for b in self._boots.values())
+
+    def observe(self, seq: int, boot_id: str, bridge_lag: int, arrived_at_s: float) -> None:
+        if seq == 0 or boot_id == "":
+            self.saw_unsequenced = True
+            return
+        if boot_id in self._dropped:
+            return
+        seqs = self._boots.setdefault(boot_id, {})
+        if seq in seqs:
+            return
+        seqs[seq] = (arrived_at_s, bridge_lag)
+        self._prune()
+
+    def _prune(self) -> None:
+        # Walk received seqs newest-first to find the loss_window-th.
+        need = self._window
+        boots = list(self._boots.items())
+        for i in range(len(boots) - 1, -1, -1):
+            boot_id, seqs = boots[i]
+            if len(seqs) < need:
+                need -= len(seqs)
+                continue
+            cutoff = sorted(seqs)[len(seqs) - need]
+            for old_id, _ in boots[:i]:
+                del self._boots[old_id]
+                self._dropped.append(old_id)
+            for s in [s for s in seqs if s < cutoff]:
+                del seqs[s]
+            return
+
+    def _qualifying_max(self, seqs: dict[int, tuple[float, int]], now_s: float) -> int:
+        best = 0
+        for s, (at, lag) in seqs.items():
+            if lag == 0 and now_s - at >= self._fresh and s > best:
+                best = s
+        return best
+
+    def tally(self, now_s: float) -> GapTally:
+        received = lost = in_flight = 0
+        decided: list[bool] = []  # True = received, False = lost; in boot, seq order
+        for seqs in self._boots.values():
+            lo, hi = min(seqs), max(seqs)
+            limit = self._qualifying_max(seqs, now_s)
+            for s in range(lo, hi + 1):
+                if s in seqs:
+                    received += 1
+                    decided.append(True)
+                elif s < limit:
+                    lost += 1
+                    decided.append(False)
+                else:
+                    in_flight += 1
+        ratio = None
+        if len(decided) >= self._window > 0:
+            recent = decided[-self._window:]
+            ratio = recent.count(False) / len(recent)
+        return GapTally(received, lost, in_flight, ratio)

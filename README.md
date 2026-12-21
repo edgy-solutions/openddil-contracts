@@ -26,8 +26,13 @@ proto/
 └── openddil/
     ├── events/v1/
     │   └── cloud_event.proto      # CloudEvents v1.0 envelope (wraps all domain events)
-    └── inventory/v1/
-        └── inventory_events.proto # ItemAllocatedEvent (inventory domain)
+    ├── inventory/v1/
+    │   └── inventory_events.proto # ItemAllocatedEvent (inventory domain)
+    └── link/v1/
+        ├── link_heartbeat.proto   # LinkHeartbeat (seq and boot_id, fields 5 and 6, for loss)
+        └── link_view.proto        # LinkView: one record per link per vantage
+
+lib/python/openddil_link/          # reference rules for the link view and the gap rule
 ```
 
 ### CloudEvents Envelope
