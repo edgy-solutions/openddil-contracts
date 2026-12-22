@@ -19,6 +19,9 @@ Events are serialized with Protobufs for bandwidth efficiency in DDIL environmen
 ## Key Files
 - proto/openddil/events/v1/cloud_event.proto: CloudEvents envelope message.
 - proto/openddil/inventory/v1/inventory_events.proto: ItemAllocatedEvent.
+- proto/openddil/link/v1/link_heartbeat.proto: LinkHeartbeat; seq (5) and boot_id (6) let a receiver count loss.
+- proto/openddil/link/v1/link_view.proto: LinkView, one record per link per vantage, with its state and reason enums.
+- lib/python/openddil_link/: reference state and gap rules, with shared vectors in vectors/.
 - Makefile: Compiles .proto → Python (_pb2.py) and C# (.cs).
 - gen/python/: Generated Python classes (gitignored, compile via make python).
 - gen/csharp/: Generated C# classes (gitignored, compile via make csharp).

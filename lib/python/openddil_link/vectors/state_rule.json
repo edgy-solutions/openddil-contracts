@@ -1,0 +1,487 @@
+{
+ "about": "State rule vectors. decide_cases: Observation + Thresholds -> (state, reason). down_after_cases: down_after_s with floor 15.",
+ "decide_cases": [
+  {
+   "name": "1_warm_up",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 5.0,
+    "heartbeat_age_s": null,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "unknown",
+    "reason": "warm-up"
+   }
+  },
+  {
+   "name": "2_unheard_never_heard",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 20.0,
+    "heartbeat_age_s": null,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "down",
+    "reason": "unheard"
+   }
+  },
+  {
+   "name": "2_unheard_by_age",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 15.5,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "down",
+    "reason": "unheard"
+   }
+  },
+  {
+   "name": "2_age_equal_to_down_after_is_not_down",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 15.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "up",
+    "reason": null
+   }
+  },
+  {
+   "name": "3_restoring",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": true,
+    "fresh_in_a_row": 2,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "down",
+    "reason": "restoring"
+   }
+  },
+  {
+   "name": "3_restored",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": true,
+    "fresh_in_a_row": 3,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "up",
+    "reason": null
+   }
+  },
+  {
+   "name": "4_lagging",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 16.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "degraded",
+    "reason": "lagging"
+   }
+  },
+  {
+   "name": "4_lag_for_exactly_down_after_is_not_lagging",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 15.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "up",
+    "reason": null
+   }
+  },
+  {
+   "name": "4_lagging_needs_active_traffic",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "idle",
+    "declared_active": null,
+    "backlog_growing_for_s": 16.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "idle",
+    "reason": null
+   }
+  },
+  {
+   "name": "5_lossy",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": 0.2
+   },
+   "expected": {
+    "state": "degraded",
+    "reason": "lossy"
+   }
+  },
+  {
+   "name": "5_loss_at_max_is_not_lossy",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": 0.05
+   },
+   "expected": {
+    "state": "up",
+    "reason": null
+   }
+  },
+  {
+   "name": "5_loss_unknown_is_not_lossy",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "up",
+    "reason": null
+   }
+  },
+  {
+   "name": "6_silent",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "idle",
+    "declared_active": true,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "degraded",
+    "reason": "silent"
+   }
+  },
+  {
+   "name": "7_idle",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "idle",
+    "declared_active": false,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "idle",
+    "reason": null
+   }
+  },
+  {
+   "name": "7_idle_no_declaration",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "idle",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "idle",
+    "reason": null
+   }
+  },
+  {
+   "name": "8_up",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "up",
+    "reason": null
+   }
+  },
+  {
+   "name": "8_up_unspecified_traffic",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "unspecified",
+    "declared_active": null,
+    "backlog_growing_for_s": 0.0,
+    "loss_ratio": null
+   },
+   "expected": {
+    "state": "up",
+    "reason": null
+   }
+  },
+  {
+   "name": "tie_4_and_5_lagging_wins",
+   "thresholds": {
+    "heartbeat_period_s": 2.0,
+    "relay_commit_period_s": 5.0,
+    "down_after_s": 15.0,
+    "fresh_max_age_s": 15.0,
+    "restore_arrivals": 3,
+    "loss_ratio_max": 0.05,
+    "loss_window": 60
+   },
+   "observation": {
+    "receiver_uptime_s": 100.0,
+    "heartbeat_age_s": 1.0,
+    "was_down": false,
+    "fresh_in_a_row": 5,
+    "traffic": "active",
+    "declared_active": null,
+    "backlog_growing_for_s": 20.0,
+    "loss_ratio": 0.5
+   },
+   "expected": {
+    "state": "degraded",
+    "reason": "lagging"
+   }
+  }
+ ],
+ "down_after_cases": [
+  {
+   "name": "defaults_2_5",
+   "heartbeat_period_s": 2,
+   "relay_commit_period_s": 5,
+   "expected": 15
+  },
+  {
+   "name": "5_5",
+   "heartbeat_period_s": 5,
+   "relay_commit_period_s": 5,
+   "expected": 20
+  }
+ ]
+}
