@@ -33,3 +33,9 @@ exempt:
     reason: >-
       One table, with one writer, for which edge and region each asset belongs to. It is the lineage
       store under HierarchicalAggregation, which Strategic-Taxonomy cites through ADR-0022.
+  ADR-0064:
+    category: infrastructure
+    reason: >-
+      The engine that runs the Bloblang mappings, named by image and digest. It sits under
+      DataAcquisition, which the capability record cites through ADR-0010; the mappings and the
+      names other systems use are unchanged.

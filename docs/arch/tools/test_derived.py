@@ -284,10 +284,10 @@ class Traceability(unittest.TestCase):
     def test_real_tree_builds(self):
         out = self.build()
         blocks = out.split("\n\n")
-        self.assertRegex(blocks[0], r"^\d+ decision records\. \d+ accepted or proposed: \d+ cited by a view, 4 exempt\. \d+ not required\.$")
+        self.assertRegex(blocks[0], r"^\d+ decision records\. \d+ accepted or proposed: \d+ cited by a view, 5 exempt\. \d+ not required\.$")
         self.assertTrue(blocks[1].startswith("| Not cited |"))
         findings = [r.split(" ")[1] for r in blocks[1].split("\n")[2:]]
-        self.assertEqual([r[2:10] for r in blocks[1].split("\n")[2:]], ["ADR-0011", "ADR-0025", "ADR-0027", "ADR-0028"])
+        self.assertEqual([r[2:10] for r in blocks[1].split("\n")[2:]], ["ADR-0011", "ADR-0025", "ADR-0027", "ADR-0028", "ADR-0064"])
         self.assertTrue(blocks[2].startswith("| Not required |"))
         self.assertIn("| ADR-0015 ", blocks[2])
         files = list(self.dec.glob("ADR-*.md"))
