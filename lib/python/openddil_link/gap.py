@@ -33,6 +33,8 @@ count what is retained, which covers at least the window.
 from collections import deque
 from dataclasses import dataclass
 
+_MAX_SEQ = 2**64 - 1
+
 
 @dataclass(frozen=True)
 class GapTally:
@@ -60,7 +62,15 @@ class GapTracker:
         return sum(len(b) for b in self._boots.values())
 
     def observe(self, seq: int, boot_id: str, bridge_lag: int, arrived_at_s: float) -> None:
-        if seq == 0 or boot_id == "":
+        # seq is uint64 on the wire; anything else (bool included) is malformed
+        # and is treated like an unsequenced arrival.
+        if (
+            not isinstance(seq, int)
+            or isinstance(seq, bool)
+            or not 0 <= seq <= _MAX_SEQ
+            or seq == 0
+            or boot_id == ""
+        ):
             self.saw_unsequenced = True
             return
         if boot_id in self._dropped:

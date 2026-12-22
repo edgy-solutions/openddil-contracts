@@ -145,3 +145,18 @@ def test_non_monotonic_arrival_equals_in_order():
     for seq, at in [(3, 1.0), (4, 2.0), (5, 0.0)]:
         b.observe(seq, "A", 0, at)
     assert a.tally(100.0) == b.tally(100.0)
+
+
+@pytest.mark.parametrize("bad", [-1, 2**64, True, 1.5, "7", None], ids=repr)
+def test_malformed_seq_is_ignored_as_unsequenced(bad):
+    t = GapTracker(15.0, 5)
+    t.observe(bad, "A", 0, 1.0)
+    assert t.saw_unsequenced
+    assert t.stored_seqs == 0
+
+
+def test_largest_uint64_seq_is_accepted():
+    t = GapTracker(15.0, 5)
+    t.observe(2**64 - 1, "A", 0, 1.0)
+    assert not t.saw_unsequenced
+    assert t.stored_seqs == 1
