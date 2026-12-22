@@ -19,7 +19,9 @@ loss_ratio = lost / (received + lost) over the most recent loss_window decided
 seqs (received or lost; in-flight ones are excluded), ordered by boot (in the
 order of each boot's first arrival), then by seq. It is None when fewer than
 loss_window seqs are decided, or when only older-sender arrivals were seen. It
-is never 0 by default.
+is never 0 by default. The tally does not walk the seq range: it works from the
+stored seqs and counts each run of missing seqs by subtraction, so one large
+jump in seq costs the same as a small one.
 
 Memory: received seqs older than the loss_window-th most recent received seq
 can never fall in the window (the window takes the most recent decided seqs,
@@ -95,21 +97,33 @@ class GapTracker:
 
     def tally(self, now_s: float) -> GapTally:
         received = lost = in_flight = 0
-        decided: list[bool] = []  # True = received, False = lost; in boot, seq order
+        # Decided entries as (is_received, count) runs, in boot then seq order.
+        runs: list[tuple[bool, int]] = []
         for seqs in self._boots.values():
-            lo, hi = min(seqs), max(seqs)
+            ordered = sorted(seqs)
             limit = self._qualifying_max(seqs, now_s)
-            for s in range(lo, hi + 1):
-                if s in seqs:
-                    received += 1
-                    decided.append(True)
-                elif s < limit:
-                    lost += 1
-                    decided.append(False)
-                else:
-                    in_flight += 1
+            received += len(ordered)
+            runs.append((True, 1))
+            for prev, cur in zip(ordered, ordered[1:]):
+                missing = cur - prev - 1
+                if missing:
+                    # Missing seqs are prev+1 .. cur-1; those below limit are lost.
+                    gap_lost = max(0, min(cur, limit) - prev - 1)
+                    lost += gap_lost
+                    in_flight += missing - gap_lost
+                    if gap_lost:
+                        runs.append((False, gap_lost))
+                runs.append((True, 1))
         ratio = None
-        if len(decided) >= self._window > 0:
-            recent = decided[-self._window:]
-            ratio = recent.count(False) / len(recent)
+        if received + lost >= self._window > 0:
+            need = self._window
+            window_lost = 0
+            for is_received, count in reversed(runs):
+                take = min(count, need)
+                if not is_received:
+                    window_lost += take
+                need -= take
+                if need == 0:
+                    break
+            ratio = window_lost / self._window
         return GapTally(received, lost, in_flight, ratio)
