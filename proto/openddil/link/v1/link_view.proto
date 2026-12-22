@@ -62,7 +62,7 @@ enum LinkState {
 enum LinkReason {
   LINK_REASON_UNSPECIFIED = 0; // none: the state is UP or IDLE
   LINK_REASON_WARM_UP = 1;
-  LINK_REASON_UNHEARD = 2;     // DOWN: no arrival for down_after_s
+  LINK_REASON_UNHEARD = 2;     // DOWN: no arrival for longer than down_after_s
   LINK_REASON_RESTORING = 3;   // DOWN: fresh arrivals, fewer than restore_arrivals in a row
   LINK_REASON_LAGGING = 4;     // DEGRADED
   LINK_REASON_LOSSY = 5;       // DEGRADED
