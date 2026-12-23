@@ -3,13 +3,18 @@
 Every problem is collected and reported by member path and reason. No vocabulary
 value or nation value is ever echoed in a message.
 
+A policy file's widen_roles member is kept beside the declaration and is not
+part of what the policy id covers. A consumer therefore builds the set of
+policies it holds with held_policies(), which refuses two files that declare one
+policy id with different widen roles, and passes that mapping to the door.
+
 Usage: python -m openddil_labels.policy check <path>
 """
 
 import datetime
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .lk1 import NATION_RE
 from .lk2 import (
@@ -33,6 +38,7 @@ EXPORT_DIMENSIONS_REFUSED = "export_dimensions_refused"
 DECLARATION_UNOWNED = "declaration_unowned"
 DIMENSION_NAME_INVALID = "dimension_name_invalid"
 DIMENSION_TYPE_INVALID = "dimension_type_invalid"
+WIDEN_ROLES_DIFFER_UNDER_ONE_ID = "widen_roles_differ_under_one_id"
 
 _POLICY_MEMBERS = (
     "id",
@@ -45,7 +51,8 @@ _POLICY_MEMBERS = (
     "reason",
     "dimensions",
 )
-_DIM_MEMBERS = ("name", "type", "author", "vocabulary", "owner")
+_DIM_MEMBERS = ("name", "type", "author", "vocabulary", "owner", "widen_roles")
+_ROLE_RE = re.compile(r"[a-z][a-z0-9_-]{0,62}")
 _REVIEW_RE = re.compile(r"P[1-9][0-9]*D")
 _AT_RE = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?Z")
 
@@ -77,6 +84,7 @@ class Policy:
     declared_by: str
     declared_at: str
     reason: str
+    widen_roles: dict = field(default_factory=dict)
 
     @property
     def policy_id(self):
@@ -134,6 +142,18 @@ def _check_dimension(i, d, probs):
         probs.append(Problem(base + ".author", MEMBER_MALFORMED, "author must be true or false"))
     if "owner" in d and not _nonempty_str(d["owner"]):
         probs.append(Problem(base + ".owner", DECLARATION_UNOWNED, "owner must be a non-empty string"))
+    if "widen_roles" in d:
+        r = d["widen_roles"]
+        if not isinstance(r, list):
+            probs.append(Problem(base + ".widen_roles", MEMBER_MALFORMED, "widen_roles must be a list"))
+        elif len(set(x for x in r if isinstance(x, str))) != len(r) or not all(
+            isinstance(x, str) and _ROLE_RE.fullmatch(x) for x in r
+        ):
+            probs.append(
+                Problem(base + ".widen_roles", MEMBER_MALFORMED, "widen_roles must be distinct roles in the role format")
+            )
+        elif name == "nation" and r:
+            probs.append(Problem(base + ".widen_roles", MEMBER_MALFORMED, "nation must name no widening role"))
     if "vocabulary" in d:
         v = d["vocabulary"]
         if not isinstance(v, list) or not v:
@@ -295,6 +315,7 @@ def _policy_from_data(data):
         declared_by=p["declared_by"],
         declared_at=p["declared_at"],
         reason=p["reason"],
+        widen_roles={normalise_name(d["name"]): tuple(d["widen_roles"]) for d in p["dimensions"]},
     )
 
 
@@ -346,6 +367,36 @@ def load_policy(path):
     except Exception:
         raise PolicyError([Problem("(file)", FILE_MALFORMED, "file is not valid YAML or repeats a mapping key")])
     return policy_from_data(data)
+
+
+def _roles_key(p):
+    return {k: frozenset(v) for k, v in p.widen_roles.items()}
+
+
+def held_policies(policies):
+    """Map policy id to Policy. Of several with one id the first is kept, but
+    if their widen_roles differ (role order ignored) raise PolicyError with one
+    problem per such id."""
+    held = {}
+    clashed = []
+    for p in policies:
+        first = held.get(p.policy_id)
+        if first is None:
+            held[p.policy_id] = p
+        elif _roles_key(first) != _roles_key(p) and p.policy_id not in clashed:
+            clashed.append(p.policy_id)
+    if clashed:
+        raise PolicyError(
+            [
+                Problem(
+                    "policy[%s].widen_roles" % pid,
+                    WIDEN_ROLES_DIFFER_UNDER_ONE_ID,
+                    "two files declare this id with different widen roles",
+                )
+                for pid in clashed
+            ]
+        )
+    return held
 
 
 def main(argv):
