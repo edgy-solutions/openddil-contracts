@@ -9,8 +9,8 @@ becomes accepted when the owner rules for the move, the drafts merge, and a one-
 the relay metrics against Redpanda Connect.
 **Supersedes, in part:** the engine named in ADR-0010 (§Decision, "Redpanda Connect Bloblang transforms"). The rest of
 ADR-0010 stands: one intake per feed, one common Silver shape, and protocol quirks kept inside the intake.
-**Read at:** the draft branches and the two release binaries, 17 to 22 December 2026. These are reads and local runs. Nothing
-here has run in a lab.
+**Read at:** the draft branches and the two release binaries, 17 to 22 December 2026, and the pinned image, run on
+23 December 2026. These are reads and local runs. Nothing here has run in a lab.
 
 ## Context
 
@@ -63,6 +63,13 @@ Connect 4.91.0.
   relay's `:4195/metrics`. Read from the pinned image on 23 December 2026, with a config that passes 30 messages:
   both names are served, each with the labels `label` and `path` (`path="root.input"`, `path="root.output"`), and
   both read 30. So the probe and the check are unchanged.
+- **How the image was run, and where the run is kept.** Both runs used the image by its pinned digest, in a container
+  with no network and no published port, with nothing pulled, on one machine, while no other test ran on it. The config
+  generates a message every 200 ms and drops it. The metrics were read inside the container, from `127.0.0.1:4195`,
+  with the image's own `wget`. The same run is a test in the chart draft:
+  `scripts/tests/test_relay_image_run.sh` on openddil-helm's `chore/connect-to-bento`, which reads the image from
+  `values.yaml` and which that draft's `Chart checks` workflow runs. Until that draft merges, the run is in no merged
+  repository: it was run locally.
 - **Supply chain.** Bento's images are signed with cosign, but its release binaries are not. The CI jobs that fetch the binary
   for golden cases check it against a pinned sha256. Each image-building repository generates a CycloneDX SBOM in CI.
 - **Earlier records keep their wording.** These name Redpanda Connect as the engine of their day, and are history, not
@@ -88,6 +95,17 @@ Going back to Redpanda Connect is a chart rollback plus an image pin, and it sta
   command and the test-file suffix in the golden-case scripts and their CI jobs; and the chart's engine-neutral names
   (Decision 4). The chart refuses the old values key at render time, so values written for one side do not render on the
   other: going back is a rollback of the chart release with its values, not a values edit.
+- **What is put back in the chart.** The values key `relay` is `redpandaConnect` again. Under it and under
+  `edgeHqBridge`, `image` is `docker.redpanda.com/redpandadata/connect`, tag `4.91.0`, again; that pin has a tag and
+  no digest. A deployment that pulls through a mirror names the mirror's copy of that image under the same two keys,
+  so the mirror must still hold it.
+- **What does not come back.** Nothing stored. In the chart's default render every relay is a Deployment or a Job
+  with config maps and scratch space only: no relay has a volume that outlives its pod. Its position is the consumer
+  group's offsets, which the broker keeps and both engines read. Messages a Bento relay passed stay passed; a relay
+  on Connect goes on from there.
+- **What must still be there.** The chart release to go back to: the rollback names a revision in the release's
+  history, and Helm keeps ten by default. Once that revision is gone, going back is an install of the earlier chart
+  version with the values file that went with it, so both are kept until the trial is over.
 - **What it costs at run time.** Every relay workload is replaced on the roll, in either direction, because the workload
   names change. Offsets are kept by the group ids, so the cost is a restart of each relay, not a replay.
 - **What would close the way back.** A mapping that uses a function or component only Bento has. None does today. A
