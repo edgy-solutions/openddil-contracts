@@ -408,6 +408,35 @@ def test_a_finding_name_with_the_kind_but_no_date_fails_and_is_named(tmp_path):
     assert idx(t).read_text(encoding="utf-8") == before
 
 
+@pytest.mark.parametrize("name", ["audit-2026-01-31-topic.md", "Review-2026-01-31-topic.md"],
+                         ids=["lower_case", "mixed_case"])
+def test_a_finding_name_with_the_kind_not_in_upper_case_fails_and_is_named(tmp_path, name):
+    t = tree(tmp_path)
+    doc(t, name, "# A finding\n")
+    r = run(t, "--check")
+    assert r.returncode != 0
+    assert name in r.stdout and "upper case" in r.stdout
+    before = idx(t).read_text(encoding="utf-8")
+    w = run(t, "--write")
+    assert w.returncode != 0 and name in w.stdout
+    assert idx(t).read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("name", ["AUDIT-2026-01-31-topic.md", "audit-no-date.md"],
+                         ids=["dated", "lower_case_undated"])
+def test_a_finding_document_in_a_subfolder_fails_and_is_named(tmp_path, name):
+    t = tree(tmp_path)
+    (t / "decisions" / "older").mkdir()
+    doc(t, "older/" + name, "# A finding\n")
+    r = run(t, "--check")
+    assert r.returncode != 0
+    assert "older/" + name in r.stdout and "subfolder" in r.stdout
+    before = idx(t).read_text(encoding="utf-8")
+    w = run(t, "--write")
+    assert w.returncode != 0 and "older/" + name in w.stdout
+    assert idx(t).read_text(encoding="utf-8") == before
+
+
 def test_a_name_that_only_contains_a_kind_is_not_refused(tmp_path):
     t = tree(tmp_path)
     doc(t, "ADR-0040-audit.md", "# Not a finding document\n")

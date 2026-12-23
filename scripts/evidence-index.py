@@ -41,6 +41,7 @@ FC_RE = re.compile(r"^FC-[0-9]{2,3}$")
 
 KINDS = "AUDIT|BRIEF|DESIGN|REVIEW|CITATIONS"
 KIND_PREFIX_RE = re.compile(r"^(" + KINDS + r")-.*\.md$")
+KIND_PREFIX_ANY_CASE_RE = re.compile(r"^(" + KINDS + r")-.*\.md$", re.IGNORECASE)
 HAND_HEADER = "| ID | Form | What was verified | When | Version | Site | Where |"
 HAND_SEP = "|---|---|---|---|---|---|---|"
 FLEET_HEADER = "| ID | Claim | Sites | Rests on |"
@@ -48,11 +49,28 @@ FLEET_SEP = "|---|---|---|---|"
 
 
 def undated_names(decisions):
-    """Finding-shaped names (kind prefix, .md) that NAME_RE would silently skip."""
-    return [f"{p.name}: the name needs a YYYY-MM-DD- date after the kind (for example "
-            f"{p.name.split('-', 1)[0]}-2026-01-31-topic.md), or it is left out of the index"
-            for p in sorted(decisions.iterdir(), key=lambda q: q.name)
-            if p.is_file() and KIND_PREFIX_RE.match(p.name) and not NAME_RE.match(p.name)]
+    """Finding-shaped names (kind prefix in any case, .md) that the index would silently skip.
+
+    Only an upper-case kind, a date, directly in decisions/ is indexed. A
+    finding-shaped name with no date, with the kind in lower or mixed case, or
+    in a subfolder is listed here, so it is refused rather than left out.
+    """
+    errs = []
+    for p in sorted(decisions.rglob("*.md"), key=lambda q: q.relative_to(decisions).as_posix()):
+        if not p.is_file() or not KIND_PREFIX_ANY_CASE_RE.match(p.name):
+            continue
+        rel = p.relative_to(decisions).as_posix()
+        kind = p.name.split("-", 1)[0]
+        if p.parent != decisions:
+            errs.append(f"{rel}: a finding document sits directly in decisions/, not in a "
+                        f"subfolder, or it is left out of the index")
+        elif not KIND_PREFIX_RE.match(p.name):
+            errs.append(f"{rel}: the kind must be upper case ({kind.upper()}-...), "
+                        f"or it is left out of the index")
+        elif not NAME_RE.match(p.name):
+            errs.append(f"{rel}: the name needs a YYYY-MM-DD- date after the kind (for example "
+                        f"{kind}-2026-01-31-topic.md), or it is left out of the index")
+    return errs
 
 
 def check_head(rows, which, header, sep):
