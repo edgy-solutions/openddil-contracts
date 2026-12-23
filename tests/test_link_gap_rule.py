@@ -1,8 +1,10 @@
 """Tests for openddil_link.gap against the shared vectors (design section 1)."""
 
+import contextlib
 import json
 import pathlib
 import random
+import signal
 import sys
 import time
 
@@ -15,6 +17,29 @@ from openddil_link.gap import GapTally, GapTracker  # noqa: E402
 VECTORS = json.loads(
     (pathlib.Path(__file__).resolve().parents[1] / "lib/python/openddil_link/vectors/gap_rule.json").read_text()
 )["cases"]
+
+
+@contextlib.contextmanager
+def _deadline(seconds: float = 5.0):
+    """Fail the test cleanly if the body does not return in `seconds`.
+
+    pytest-timeout is not a dependency, so use an interval timer. Without
+    SIGALRM (Windows) the guard is skipped and the test runs unguarded.
+    """
+    if not hasattr(signal, "SIGALRM"):
+        yield
+        return
+
+    def _expired(signum, frame):
+        raise AssertionError(f"gap tally did not return within {seconds}s: it is walking the seq range")
+
+    old = signal.signal(signal.SIGALRM, _expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
 
 
 @pytest.mark.parametrize("case", VECTORS, ids=[c["name"] for c in VECTORS])
@@ -115,13 +140,15 @@ def test_huge_jump_tallies_without_walking_the_range():
     t.observe(5, "A", 0, 0.0)
     t.observe(big, "A", 0, 100.0)
     start = time.perf_counter()
-    got = t.tally(200.0)
+    with _deadline():
+        got = t.tally(200.0)
     assert time.perf_counter() - start < 0.5
     # The qualifying max is the huge seq itself: everything between is lost.
     assert (got.received, got.lost, got.in_flight) == (2, big - 6, 0)
     assert got.loss_ratio == pytest.approx(59 / 60)
     # Not yet fresh enough to qualify: the whole run is in flight.
-    early = t.tally(105.0)
+    with _deadline():
+        early = t.tally(105.0)
     assert (early.received, early.lost, early.in_flight) == (2, 0, big - 6)
     assert early.loss_ratio is None
 
@@ -131,11 +158,41 @@ def test_jump_split_by_limit_into_lost_and_in_flight():
     t.observe(5, "A", 0, 0.0)
     t.observe(10**15, "A", 1, 1.0)  # lagging arrival never qualifies
     t.observe(50, "A", 0, 2.0)
-    got = t.tally(100.0)
+    with _deadline():
+        got = t.tally(100.0)
     # limit is 50: seqs 6..49 are lost; 51..10**15-1 are in flight.
     assert (got.received, got.lost, got.in_flight) == (3, 44, 10**15 - 51)
     # 6..49 is 44 seqs, 5 and 50 received; 1 + 44 + 1 = 46 decided < 60.
     assert got.loss_ratio is None
+
+
+def test_one_huge_seq_reads_near_total_loss_until_the_boot_changes():
+    # Pinned behaviour: a seq that jumps far ahead becomes the boot's maximum,
+    # and everything below it counts as lost until the boot id changes.
+    huge = 2**40
+    window = 5
+    t = GapTracker(15.0, window)
+    for i in range(1, 21):
+        t.observe(i, "A", 0, float(i))
+    t.observe(huge, "A", 0, 21.0)
+    for i in range(21, 41):  # in order, all below the huge seq
+        t.observe(i, "A", 0, float(i + 1))
+    with _deadline():
+        got = t.tally(1000.0)
+    # Pruning keeps the 5 highest seqs: 37..40 and the huge one. The gap
+    # 41..huge-1 is all lost; the window (5 decided) is the huge seq plus 4 lost.
+    assert (got.received, got.lost, got.in_flight) == (5, huge - 41, 0)
+    assert got.loss_ratio == pytest.approx(4 / 5)
+    # A new boot id: the old boot is dropped once the window fills with it.
+    for i in range(1, window + 1):
+        t.observe(i, "B", 0, 2000.0 + i)
+    after = t.tally(3000.0)
+    clean = GapTracker(15.0, window)
+    for i in range(1, window + 1):
+        clean.observe(i, "B", 0, 2000.0 + i)
+    assert after == clean.tally(3000.0)
+    assert (after.received, after.lost, after.in_flight) == (window, 0, 0)
+    assert after.loss_ratio == 0.0
 
 
 def test_non_monotonic_arrival_equals_in_order():
