@@ -308,6 +308,8 @@ here was run.
 **Status: proposed, for the project owner's read.** The project owner agreed the rule on 2026-12-09: when the asset
 is later declared, the withheld close is applied then. The text below is proposed. The build is three draft PRs:
 cm-service #9 (the release), stack #17 (the release-time column) and projector #11 (which sets it). None is merged.
+Rule 5, ruled 2026-12-23, is the one exception to rule 1: it releases closes for an asset declared before the deploy,
+with no new declaration.
 
 **Basis.** Read against contracts `main` (`8d62e62`) and cm-service `master` as read on 2026-12-08.
 
@@ -346,8 +348,9 @@ cm-service #9 (the release), stack #17 (the release-time column) and projector #
      already had both, such a close was exported when it closed, or was withheld for a reason of its own.
    - The asset's record keeps a mark that its catch-up has run, so it runs once per asset. The release under rule 1
      sets the same mark.
-   - An asset that neither reports nor has a recheck scheduled is caught up when it next runs. Without a store,
-     nothing is read and the catch-up is logged as skipped.
+   - An asset that neither reports nor has a recheck scheduled is caught up when it next runs.
+   - Without a store, nothing is read and the catch-up is logged and counted as skipped. It is not marked as run, so
+     an asset that runs while no store is configured is caught up on its first run once a store exists.
 
 **Where it lands in this record.**
 - **§2 item 4.** cm-service already reads the declaration when an asset is first seen. It gains a second read: when
@@ -357,6 +360,9 @@ cm-service #9 (the release), stack #17 (the release-time column) and projector #
   holds.
 - **Context, "An entity missing from the file is withheld."** Unchanged. A record stays withheld until a declaration
   gives it labels and a tier.
+- **Rule 5 is the one exception to rule 1.** Rule 1 releases a close when a declaration gives its asset labels and a
+  tier. Rule 5 releases closes for an asset that had both before the deploy, with no new declaration. No other path
+  releases a withheld close.
 
 **Answered by the project owner, 2026-12-09.** These were open for the build's PR.
 - **Where the release reads from: live state, then the withheld table.**
@@ -383,8 +389,9 @@ before it. They do not stay withheld, and the withheld count means what it says.
 
 **Not established.** Built as drafts, tested in CI only; nothing here has run on a deployment. cm-service #9's tests
 cover a close withheld before a wipe and released from the table, a close found in both live state and the table
-emitted once, a replayed release publishing nothing twice, and the catch-up of a close withheld before the deploy
-for an asset that already had its labels and tier.
+emitted once, a replayed release publishing nothing twice, the catch-up of a close withheld before the deploy for
+an asset that already had its labels and tier, and the catch-up of an asset that ran with no store, once a store is
+configured.
 
 ## Consequences
 
