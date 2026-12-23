@@ -40,8 +40,6 @@ FC_RE = re.compile(r"^FC-[0-9]{2,3}$")
 
 
 KINDS = "AUDIT|BRIEF|DESIGN|REVIEW|CITATIONS"
-KIND_PREFIX_RE = re.compile(r"^(" + KINDS + r")-.*\.md$")
-KIND_PREFIX_ANY_CASE_RE = re.compile(r"^(" + KINDS + r")-.*\.md$", re.IGNORECASE)
 HAND_HEADER = "| ID | Form | What was verified | When | Version | Site | Where |"
 HAND_SEP = "|---|---|---|---|---|---|---|"
 FLEET_HEADER = "| ID | Claim | Sites | Rests on |"
