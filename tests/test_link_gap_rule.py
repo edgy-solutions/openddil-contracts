@@ -340,6 +340,7 @@ def test_known_gap_boot_removed_more_than_1024_boots_ago_reads_as_a_new_boot():
     # window. Today's behaviour is pinned here.
     t = GapTracker(15.0, 2)
     cap = GapTracker._TOMBSTONES
+    assert cap == 1024
     _fill_boots(t, cap + 2)  # boots 0..1025 seen, boots 0..1024 removed: one past the cap
     assert t.observe(7, "boot-1", 0, 5000.0) == OLDER_SENDER  # the oldest id still remembered
     assert t.observe(7, "boot-0", 0, 5000.0) == STORED  # forgotten: taken for a new boot

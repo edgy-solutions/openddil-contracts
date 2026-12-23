@@ -34,6 +34,11 @@ as OLDER_SENDER. Only the last 1024 removed ids are kept. A boot removed longer
 ago than that is forgotten, and a late arrival from it is stored as a new boot:
 it takes one place in the window until a boot after it fills the window.
 
+Both bounds are counts, not bytes: about loss_window seqs, about that many
+live boot ids at most, and 1024 removed ones. A boot_id is kept as the sender
+gave it. Neither observe nor the heartbeat message limits its length, so the
+bytes held are those counts times the length of the ids a sender sends.
+
 GapTracker.observe returns one string per arrival, saying what the rule did
 with it, so a receiver can count each case:
 
