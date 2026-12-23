@@ -334,6 +334,20 @@ cm-service #9 (the release), stack #17 (the release-time column) and projector #
    declaration of the same asset emits nothing new.
 4. **Anything else stays withheld.** A record withheld for any other reason stays withheld: for example, a fault
    filed before the asset's first telemetry. A declaration releases only what the lack of a declaration withheld.
+5. **Closes withheld before the deploy: a one-time catch-up** (ruled 2026-12-23).
+   - An asset that already had its labels and tier when this is deployed never gains them again, so rules 1 to 3
+     alone would never release a close it had withheld earlier.
+   - A one-time catch-up releases those. The first time each such asset's record runs after the deploy (its next
+     telemetry event or its scheduled recheck), cm-service reads that asset's rows in the store's withheld table and
+     releases each close found there.
+   - Rules 2 to 4 hold: the same builder, the close's own close time, at most once per episode id, and only the
+     reasons in rule 1.
+   - It reads the table only. A close in live state that is not in the table is not re-emitted: for an asset that
+     already had both, such a close was exported when it closed, or was withheld for a reason of its own.
+   - The asset's record keeps a mark that its catch-up has run, so it runs once per asset. The release under rule 1
+     sets the same mark.
+   - An asset that neither reports nor has a recheck scheduled is caught up when it next runs. Without a store,
+     nothing is read and the catch-up is logged as skipped.
 
 **Where it lands in this record.**
 - **§2 item 4.** cm-service already reads the declaration when an asset is first seen. It gains a second read: when
@@ -360,9 +374,17 @@ cm-service #9 (the release), stack #17 (the release-time column) and projector #
 table when the asset is later declared. It does not stay withheld. The backfill tool is not the release path. The
 §3.2 line stands.
 
+**Ruled by the project owner, 2026-12-23.** Closes withheld before the deploy, for assets already declared, are
+released by a one-time catch-up at deploy (rule 5). cm-service #9 builds it, with a test that fails on the code
+before it. They do not stay withheld, and the withheld count means what it says.
+
+**Order of the code PRs.** Stack #17 (the release-time column), then projector #11 (which sets it), then cm-service
+#9 (the release and the catch-up). Projector #6 follows them: its merge gate needs #11 merged.
+
 **Not established.** Built as drafts, tested in CI only; nothing here has run on a deployment. cm-service #9's tests
 cover a close withheld before a wipe and released from the table, a close found in both live state and the table
-emitted once, and a replayed release publishing nothing twice.
+emitted once, a replayed release publishing nothing twice, and the catch-up of a close withheld before the deploy
+for an asset that already had its labels and tier.
 
 ## Consequences
 
