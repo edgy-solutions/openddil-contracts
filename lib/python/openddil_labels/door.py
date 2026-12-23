@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from .admission import DIMENSION_MISSING, DIMENSION_UNDECLARED, VALUE_OUT_OF_VOCABULARY
-from .model import EXCLUSIONARY, HIERARCHICAL, RESTRICTIVE, Declaration, normalise_name
+from .model import EXCLUSIONARY, HIERARCHICAL, RESTRICTIVE, Declaration, Dimension, normalise_name
 from .policy import _AT_RE, Policy
 
 _LOG = logging.getLogger(__name__)
@@ -99,6 +99,11 @@ def _holder_accepts(p, k, role, in_new, new, in_old, old, stewards):
 
 def _policy_usable(p):
     if not isinstance(p, Policy) or not isinstance(p.declaration, Declaration):
+        return False
+    dims = p.declaration.dimensions
+    if not isinstance(dims, (tuple, list)):
+        return False
+    if not all(isinstance(d, Dimension) and isinstance(d.name, str) for d in dims):
         return False
     if not isinstance(p.declared_at, str) or not _AT_RE.fullmatch(p.declared_at):
         return False

@@ -307,6 +307,33 @@ HELD_CASES = [
 ]
 
 
+def _with_dims(dims):
+    p = make(A, EARLY)
+    decl = dataclasses.replace(p.declaration)
+    object.__setattr__(decl, "dimensions", dims)
+    return {A: dataclasses.replace(p, declaration=decl)}
+
+
+def _non_str_name():
+    p = make(A, EARLY)
+    d = p.declaration.dimensions[0]
+    bad = dataclasses.replace(d)
+    object.__setattr__(bad, "name", 5)
+    return _with_dims((bad,) + tuple(p.declaration.dimensions[1:]))
+
+
+def _with_entry(entry):
+    return _with_dims(tuple(make(A, EARLY).declaration.dimensions) + (entry,))
+
+
+BAD_DIMENSIONS = [
+    _with_entry(None),
+    _with_entry({"name": "x"}),
+    _non_str_name(),
+    _with_dims(None),
+]
+
+
 def _lines(caplog):
     return [r for r in caplog.records if r.name == LOGGER]
 
@@ -403,3 +430,30 @@ def test_known_gap_door_takes_a_bare_string_role_list_as_substrings():
     held = {A: dataclasses.replace(policy, widen_roles={DRH: "admin"})}
     res = check_dims({DRH: ["H2"]}, held, A, stored={DRH: ["H1"]}, role="adm", stewards={})
     assert res == DoorAccepted(A, {DRH: ["H2"]}, (DRH,), ((DRH, "central"),))
+
+
+@pytest.mark.parametrize("held", BAD_DIMENSIONS, ids=["none_entry", "dict_entry", "non_str_name", "dimensions_none"])
+def test_malformed_declared_dimensions_is_told_apart(caplog, held):
+    caplog.set_level(logging.WARNING, logger=LOGGER)
+    assert newest_declaring(held, DRH) is None
+    _one(caplog, "newest_declaring", "policy_malformed")
+    assert declared_dimensions(held) == ()
+    _one(caplog, "declared_dimensions", "policy_malformed")
+    assert central_dimensions(held, A, "supervisor") == ()
+    _one(caplog, "central_dimensions", "policy_malformed")
+    assert is_central(held, A, "supervisor") is False
+    _one(caplog, "is_central", "policy_malformed")
+
+
+def test_declared_at_leap_second_is_malformed(caplog):
+    caplog.set_level(logging.WARNING, logger=LOGGER)
+    assert newest_declaring(_bad_at("2026-01-01T00:00:60Z"), DRH) is None
+    _one(caplog, "newest_declaring", "policy_malformed")
+
+
+def test_known_gap_declared_at_non_ascii_digits_accepted():
+    # KNOWN GAP: Arabic-Indic digits are not an ISO timestamp; this should be
+    # malformed (None, one policy_malformed line). Today _AT_RE's \d matches
+    # them and strptime accepts them, so the policy is taken as usable.
+    held = _bad_at("\u0662\u0660\u0662\u0666-01-01T00:00:00Z")
+    assert newest_declaring(held, DRH) is held[A]
