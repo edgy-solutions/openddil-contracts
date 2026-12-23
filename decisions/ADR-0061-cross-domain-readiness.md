@@ -22,10 +22,12 @@ standards". Five new points came out of the reading. The project owner's answers
 New points, and are ruled as written, 2026-11-16. One half of C, provenance, did not fit the text as first proposed.
 Option (iv) is ruled there. The alternatives stay listed.
 
-**Amendment to Decision 5, proposed 2026-12-09, for the project owner's read.** See "Amendment to Decision 5" below.
+**Amendment to Decision 5, proposed 2026-12-09, ruled 2026-12-23.** See "Amendment to Decision 5" below.
 - A1, the heartbeat manifest's label, was ruled by the project owner on 2026-12-08.
 - A2 to A8 record what the outbound build needed where Decision 5 is silent, or does not fit the code as it stands.
-  Each is proposed, and none is ruled.
+- The project owner ruled them one by one on 2026-12-23. A2, A3 and A5 to A8 stand as written. A4 stands after two
+  fixes: it says that a record refused under A6 takes no sequence number, and where the number a replay reuses is
+  kept.
 - The decisions above stand as ruled. Where the amendment settles something they left open, a note says so beside
   it.
 
@@ -283,6 +285,8 @@ Basis: finding 11 (secondary). Free text is what a format check cannot judge.
 
 **A destination can be one-way.**
 - A destination entry (ADR-0046 §1) may set `one_way: true`. Every route to it is one-way.
+  - *Decided 2026-12-23 by the project owner: the flag is declared on each route, and every route to one destination
+    must agree. See A2 under "Amendment to Decision 5".*
 - A one-way destination may not declare `intake` or `trust_on_behalf_of`. Either is refused at load, because nothing
   comes back.
 - Its transport is a `topic`: the hand-off is the write to a topic that the boundary device reads. An `http` transport
@@ -565,8 +569,8 @@ Each statement marked secondary or registry in the earlier text, and what became
 
 ## Amendment to Decision 5 (proposed 2026-12-09)
 
-**Status: proposed, for the project owner's read.** A1 is the project owner's ruling of 2026-12-08, recorded here.
-A2 to A8 are proposed.
+**Status: ruled.** A1 is the project owner's ruling of 2026-12-08, recorded here. A2 to A8 were ruled one by one on
+2026-12-23: A2, A3 and A5 to A8 as written, and A4 after the two fixes marked in it.
 
 **Basis.**
 - Read against contracts `main` (a719ca9) and the demo's `master` (37f8bfb).
@@ -602,7 +606,13 @@ A2 to A8 are proposed.
 **A4. Every record has its own sequence number on the route, and each entry lists it.**
 - Decision 5 already gives each batch "first and last record sequence numbers".
 - Numbers run without gaps, per route.
+- Numbers go only to records the gate admitted. A record refused under A6 (`key_missing`) never reaches the
+  hand-off, so it takes no number and leaves no gap (fixed 2026-12-23).
 - A record replayed from the same source position keeps the number it had.
+  - The sending service keeps that state in its own database, in the one-way ledger table
+    (`egress_oneway_records`, stack schema). The table is unique on the route plus the source position: topic,
+    partition and offset (fixed 2026-12-23).
+  - On a replay, the sender looks the position up there before it takes a new number.
 - The number is listed per entry because batches are not contiguous (A5). The far side finds a missing record as a
   number missing from every manifest.
 
