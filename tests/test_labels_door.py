@@ -280,7 +280,7 @@ def test_no_role_on_a_non_widening_change_is_accepted():
     stored = {"data_rights_holder": ["H1", "H2"]}
     same = run({"data_rights_holder": ["H2", "H1"]}, stored=stored, role=None)
     assert same == DoorAccepted(A, {"data_rights_holder": ["H1", "H2"]}, ())
-    added = run({"data_rights_holder": ["H1", "H2", "H3"]}, stored=stored, role=None)
+    added = run({"data_rights_holder": ["H1", "H2"]}, stored={"data_rights_holder": ["H1"]}, role=None)
     assert isinstance(added, DoorAccepted) and added.widened == ()
 
 
