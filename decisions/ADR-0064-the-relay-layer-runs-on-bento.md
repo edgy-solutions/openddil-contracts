@@ -2,10 +2,11 @@
 
 ## Status
 
-**PROPOSED 2026-12-22.** The move was ordered by the project owner on 18 December 2026. That followed a test, on 17 December, of
-every Bloblang mapping under Bento. The code changes are drafts in openddil-helm, openddil-demo and
-openddil-customer-bundle-example, and none has merged. This record becomes accepted after the drafts merge and a
-one-edge lab trial compares consumer lag and the relay metrics against Redpanda Connect.
+**PROPOSED 2026-12-22.** The project owner ordered the drafts built on 18 December 2026, after a test, on 17 December, of
+every Bloblang mapping under Bento. The move itself, merging the drafts and rolling them, has not been ruled. The code
+changes are drafts in openddil-helm, openddil-demo and openddil-customer-bundle-example, and none has merged. This record
+becomes accepted when the owner rules for the move, the drafts merge, and a one-edge lab trial compares consumer lag and
+the relay metrics against Redpanda Connect.
 **Supersedes, in part:** the engine named in ADR-0010 (§Decision, "Redpanda Connect Bloblang transforms"). The rest of
 ADR-0010 stands: one intake per feed, one common Silver shape, and protocol quirks kept inside the intake.
 **Read at:** the draft branches and the two release binaries, 17 to 22 December 2026. These are reads and local runs. Nothing
@@ -52,12 +53,16 @@ Connect 4.91.0.
   - Bento's `test` has no `--verbose`, and `-r` goes before `test`.
   - Bento looks for `<name>_bento_test.yaml` where Connect looked for `<name>_benthos_test.yaml`.
   - The golden-case scripts and their CI jobs follow these rules.
-- **No telemetry flag.** Bento 1.23.0 has no `--disable-telemetry` flag. Given the flag, before or after `run`, it prints
-  its usage and exits with status 0, so a relay started with it stops without reporting an error. No relay may pass it.
-  Nothing replaces it.
+- **No telemetry flag.** Bento 1.23.0 has no `--disable-telemetry` flag. Run against the pinned image on
+  23 December 2026 with the flag in four positions (before and after `run`, with and without a config): each time it
+  prints "flag provided but not defined: -disable-telemetry" and its usage, and exits with status 0. A relay started
+  with the flag therefore stops at once with a clean exit: where restarts happen only on failure it stays stopped,
+  and where a container is always restarted it loops without ever reporting an error. No relay may pass it. Nothing
+  replaces it.
 - **Metrics.** The relay-stall probe and the chart's render check read `input_received` and `output_sent` from the
-  relay's `:4195/metrics`. Bento 1.23.0 serves both under the same names, checked against the pinned image on
-  22 December 2026, so the probe and the check are unchanged.
+  relay's `:4195/metrics`. Read from the pinned image on 23 December 2026, with a config that passes 30 messages:
+  both names are served, each with the labels `label` and `path` (`path="root.input"`, `path="root.output"`), and
+  both read 30. So the probe and the check are unchanged.
 - **Supply chain.** Bento's images are signed with cosign, but its release binaries are not. The CI jobs that fetch the binary
   for golden cases check it against a pinned sha256. Each image-building repository generates a CycloneDX SBOM in CI.
 - **Earlier records keep their wording.** These name Redpanda Connect as the engine of their day, and are history, not
@@ -72,8 +77,29 @@ Connect 4.91.0.
   The architecture views take their names from the pinned chart and bundle. They follow when those pins move past the
   merged drafts, with the specimen refreshed and the annotation exceptions updated in the same change.
 
+## Going back
+
+Going back to Redpanda Connect is a chart rollback plus an image pin, and it stays that small only while the rules below hold.
+
+- **What makes it small.** The mappings are unchanged, and every consumer group id, client id, transactional id, topic and
+  metric name is kept (Decision 2 and 3). So a relay restarted on Connect resumes from the same offsets, and the dashboards
+  and the stall probe read the same names.
+- **What has to be undone.** The image pin; the `start_from_oldest` field in the one example-bundle config; the test
+  command and the test-file suffix in the golden-case scripts and their CI jobs; and the chart's engine-neutral names
+  (Decision 4). The chart refuses the old values key at render time, so values written for one side do not render on the
+  other: going back is a rollback of the chart release with its values, not a values edit.
+- **What it costs at run time.** Every relay workload is replaced on the roll, in either direction, because the workload
+  names change. Offsets are kept by the group ids, so the cost is a restart of each relay, not a replay.
+- **What would close the way back.** A mapping that uses a function or component only Bento has. None does today. A
+  mapping change that adds one is reviewed as a change to this record.
+
 ## Not decided here
 
+- **Whether and when the move happens.** The drafts exist; the owner has not ruled on merging or rolling them (see Status).
+- **Who removes the telemetry flag.** A separate open chart change adds `--disable-telemetry` to the relay containers for
+  Connect. Under Bento no relay may pass it (see Consequences). Which change drops it is open: the Bento chart change, the
+  change that adds it, or a lab test that fails on it. Until that is settled, the two chart changes must not both merge
+  as they are.
 - **The broker.** This record does not choose Redpanda, Kafka or another broker.
 - **Other processors.** Whether any unit moves from the relay layer to a stream library (Faust, Quix Streams) is decided
   per unit.
