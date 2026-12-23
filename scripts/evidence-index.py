@@ -15,8 +15,8 @@ import pathlib
 import re
 import sys
 
-NAME_RE = re.compile(r"^(AUDIT|BRIEF|DESIGN|REVIEW|CITATIONS)-\d{4}-\d{2}-\d{2}-.+\.md$")
-DATE_IN_NAME = re.compile(r"^[A-Z]+-(\d{4}-\d{2}-\d{2})-")
+NAME_RE = re.compile(r"^(AUDIT|BRIEF|DESIGN|REVIEW|CITATIONS)-[0-9]{4}-[0-9]{2}-[0-9]{2}-.+\.md$")
+DATE_IN_NAME = re.compile(r"^[A-Z]+-([0-9]{4}-[0-9]{2}-[0-9]{2})-")
 ANCHOR_RE = re.compile(r"^\*\*Anchor:\*\*|· \*\*Anchor:\*\*", re.M)
 HEADER = "| Artifact | Form | What was verified | When | Version | Where |"
 SEP = "|---|---|---|---|---|---|"
@@ -28,15 +28,43 @@ MARKS = {
 FORMS = {"finding document", "executed procedure", "test run", "measured pair"}
 REPOS = ("openddil-contracts openddil-helm openddil-demo openddil-cm-service openddil-projector "
          "openddil-tactical-agents openddil-stack openddil-starter-kit").split()
-ID_RE = re.compile(r"^EV-\d{2,3}$")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-VER_RE = re.compile(r"^([0-9a-f]{7,40}|chart \d+\.\d+\.\d+|not stated)$")
+ID_RE = re.compile(r"^EV-[0-9]{2,3}$")
+DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+VER_RE = re.compile(r"^([0-9a-f]{7,40}|chart [0-9]+\.[0-9]+\.[0-9]+|not stated)$")
 WHERE_REPO_RE = re.compile(r"^`(" + "|".join(REPOS) + r"):(\S+)`$")
 WHERE_LINK_RE = re.compile(r"^\[[^\]]+\]\(([^)\s]+)\)$")
 MAX_WHAT = 200
 SITE_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 NO_DEPLOYMENT_FORMS = {"finding document", "test run"}  # may carry Site `n/a`
-FC_RE = re.compile(r"^FC-\d{2,3}$")
+FC_RE = re.compile(r"^FC-[0-9]{2,3}$")
+
+
+KINDS = "AUDIT|BRIEF|DESIGN|REVIEW|CITATIONS"
+KIND_PREFIX_RE = re.compile(r"^(" + KINDS + r")-.*\.md$")
+HAND_HEADER = "| ID | Form | What was verified | When | Version | Site | Where |"
+HAND_SEP = "|---|---|---|---|---|---|---|"
+FLEET_HEADER = "| ID | Claim | Sites | Rests on |"
+FLEET_SEP = "|---|---|---|---|"
+
+
+def undated_names(decisions):
+    """Finding-shaped names (kind prefix, .md) that NAME_RE would silently skip."""
+    return [f"{p.name}: the name needs a YYYY-MM-DD- date after the kind (for example "
+            f"{p.name.split('-', 1)[0]}-2026-01-31-topic.md), or it is left out of the index"
+            for p in sorted(decisions.iterdir(), key=lambda q: q.name)
+            if p.is_file() and KIND_PREFIX_RE.match(p.name) and not NAME_RE.match(p.name)]
+
+
+def check_head(rows, which, header, sep):
+    """Errors for a table whose first two non-blank lines are not header and separator."""
+    if len(rows) < 2:
+        return [f"{which} table: fewer than two lines; expected the header and separator rows"]
+    errs = []
+    if rows[0].strip() != header:
+        errs.append(f"{which} table: first row is not the header {header!r}")
+    if rows[1].strip() != sep:
+        errs.append(f"{which} table: second row is not the separator {sep!r}")
+    return errs
 
 
 def generated_rows(decisions):
@@ -76,8 +104,8 @@ def split_row(line):
 
 def check_hand(table_lines, decisions):
     """Return (errors, {EV id: site}) for the hand table."""
-    errs, seen, sites = [], set(), {}
     rows = [l for l in table_lines if l.strip()]
+    errs, seen, sites = check_head(rows, "hand", HAND_HEADER, HAND_SEP), set(), {}
     for line in rows[2:]:
         label = line.strip()[:60]
         cells = split_row(line)
@@ -121,8 +149,8 @@ def check_hand(table_lines, decisions):
 def check_fleet(table_lines, sites):
     """Shape of each fleet row, then the VE-5 rule: every site a fleet claim
     names needs a record of its own among the records the claim rests on."""
-    errs, seen = [], set()
     rows = [l for l in table_lines if l.strip()]
+    errs, seen = check_head(rows, "fleet", FLEET_HEADER, FLEET_SEP), set()
     for line in rows[2:]:
         label = line.strip()[:60]
         cells = split_row(line)
@@ -186,7 +214,13 @@ def main(argv=None):
     fleet = locate(lines, "fleet")
     want = generated_rows(decisions)
 
+    bad_names = undated_names(decisions)
     if a.write:
+        if bad_names:
+            print("FAIL: evidence index")
+            for e in bad_names:
+                print("  " + e)
+            return 1
         if isinstance(gen, str):
             print("FAIL: " + gen)
             return 1
@@ -195,7 +229,7 @@ def main(argv=None):
         print(f"wrote {len(want) - 2} generated row(s)")
         return 0
 
-    errs = []
+    errs = list(bad_names)
     if isinstance(gen, str):
         errs.append(gen)
     else:

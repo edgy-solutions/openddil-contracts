@@ -392,3 +392,76 @@ def test_a_fleet_failure_and_a_hand_failure_are_both_reported(tmp_path):
     add_fleet(t, fc(rests="EV-99"))
     r = run(t, "--check")
     assert "When" in r.stdout and "EV-99" in r.stdout
+
+
+# ---- names, table heads, workflow path lists ----
+
+def test_a_finding_name_with_the_kind_but_no_date_fails_and_is_named(tmp_path):
+    t = tree(tmp_path)
+    doc(t, "AUDIT-no-date.md", "# An audit\n")
+    r = run(t, "--check")
+    assert r.returncode != 0
+    assert "AUDIT-no-date.md" in r.stdout and "YYYY-MM-DD" in r.stdout
+    before = idx(t).read_text(encoding="utf-8")
+    w = run(t, "--write")
+    assert w.returncode != 0 and "AUDIT-no-date.md" in w.stdout
+    assert idx(t).read_text(encoding="utf-8") == before
+
+
+def test_a_name_that_only_contains_a_kind_is_not_refused(tmp_path):
+    t = tree(tmp_path)
+    doc(t, "ADR-0040-audit.md", "# Not a finding document\n")
+    assert run(t, "--check").returncode == 0
+
+
+def test_a_non_ascii_digit_date_in_a_finding_name_is_refused_not_indexed(tmp_path):
+    t = tree(tmp_path)
+    doc(t, "REVIEW-\u0662\u0660\u0662\u0666-12-01-foo.md", "# A review\n")
+    r = run(t, "--check")
+    assert r.returncode != 0
+    assert "YYYY-MM-DD" in r.stdout
+
+
+def _drop_first_row(root, begin):
+    p = idx(root)
+    lines = p.read_text(encoding="utf-8").split("\n")
+    del lines[lines.index(begin) + 1]
+    p.write_text("\n".join(lines), encoding="utf-8")
+
+
+def test_a_hand_table_without_its_header_row_fails(tmp_path):
+    t = tree(tmp_path)
+    _drop_first_row(t, "<!-- evidence-index:hand:begin -->")
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "hand table: first row is not the header" in r.stdout
+    assert "hand table: second row is not the separator" in r.stdout
+
+
+def test_a_fleet_table_without_its_header_row_fails(tmp_path):
+    t = tree(tmp_path)
+    two_sites(t)
+    add_fleet(t, fc())
+    _drop_first_row(t, "<!-- evidence-index:fleet:begin -->")
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "fleet table: first row is not the header" in r.stdout
+
+
+def test_a_table_with_fewer_than_two_lines_fails(tmp_path):
+    t = tree(tmp_path)
+    p = idx(t)
+    lines = [l for l in p.read_text(encoding="utf-8").split("\n") if l != "|---|---|---|---|"]
+    p.write_text("\n".join(lines), encoding="utf-8")
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "fleet table: fewer than two lines" in r.stdout
+
+
+def test_the_workflow_push_and_pull_request_path_lists_are_equal():
+    data = _wf()
+    on = data.get("on", data.get(True))
+    assert on["push"]["paths"] == on["pull_request"]["paths"]
+    for event in ("push", "pull_request"):
+        for p in ("scripts/evidence-index.py", "tests/test_evidence_index.py"):
+            assert p in on[event]["paths"], (event, p)
