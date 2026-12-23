@@ -7,15 +7,12 @@ name: Provisional fields
 # field). This is a separate workflow so that a failing release gate does
 # not sit inside the test workflow and is not mistaken for a test failure.
 
+# The push trigger has no paths filter, on purpose: a release tag must run
+# this check whatever the tagged commit changed, and the job takes seconds.
 on:
   push:
     tags: ['v*']
     branches: [main]
-    paths:
-      - 'proto/**'
-      - 'scripts/check_provisional_fields.py'
-      - 'tests/test_provisional_fields.py'
-      - '.github/workflows/provisional-fields.yml'
   pull_request:
     paths:
       - 'proto/**'
