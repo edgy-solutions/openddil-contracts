@@ -1,0 +1,94 @@
+syntax = "proto3";
+package openddil.regional.v1;
+
+import "google/protobuf/timestamp.proto";
+import "openddil/telemetry/v1/telemetry.proto";
+
+// =============================================================================
+// REGION WITHHELD TALLY — contributors a region rollup left out, by reason
+// =============================================================================
+//
+// ADR-0055 §3a. A composable rollup splits its contributors into classes by
+// label. A contributor that forms no class is excluded from every class row
+// and counted here, so the rollup never hides that it is missing a
+// contributor.
+//
+// The tally is its own record, never a field on a class row. There is one
+// per region and rollup. It is served to the rollup's owner only: a class
+// row's readers see their class and nothing about who was left out.
+//
+// It gives counts by reason and no other fact about the excluded
+// contributors: no asset id, no label, no nation, no factor, no severity.
+// A field that says anything else about them does not belong in this message.
+//
+// Topic: region-withheld-tally, compacted, keyed "<region_id>|<rollup name>"
+// where the rollup name is the RegionRollup value's name without its
+// REGION_ROLLUP_ prefix, lower case (fleet_summary, top_factors,
+// wear_trends). A rollup name holds no "|", so a reader splits the key at
+// its last "|".
+//
+// The key and the value both name the region and the rollup. The writer
+// builds the key from the value's two fields. A reader refuses a tally whose
+// key and value name a different region or a different rollup: neither one
+// wins.
+//
+// The aggregator emits one tally for a rollup every time it emits that
+// rollup's class rows, and also when nothing was withheld (an empty map and
+// a total of 0). On a compacted topic that is what replaces an earlier
+// count: a reader holding no tally for a rollup does not know the count, and
+// must not show it as zero.
+
+// The region rollups that split by label. One value per rollup message in
+// this package.
+enum RegionRollup {
+  REGION_ROLLUP_UNSPECIFIED = 0;
+  REGION_ROLLUP_FLEET_SUMMARY = 1;  // RegionFleetSummary
+  REGION_ROLLUP_TOP_FACTORS = 2;    // RegionTopFactors
+  REGION_ROLLUP_WEAR_TRENDS = 3;    // RegionWearTrends
+}
+
+message RegionWithheldTally {
+  string region_id = 1;
+
+  // Which rollup this tally is for. A tally with REGION_ROLLUP_UNSPECIFIED
+  // is refused by a reader, and so is a value the reader does not know: it
+  // cannot be shown against the right rollup.
+  RegionRollup rollup = 2;
+
+  // Contributors excluded from every class row of this rollup at this emit,
+  // by reason. A contributor is counted under exactly one reason.
+  //
+  // Keys are reason names: those of openddil_labels.rollup (no_label, and
+  // class_key_<reason> for a class that compiles to no key, where <reason>
+  // is one of the library's refusal names) and the aggregator's own for a
+  // label it could not use.
+  //
+  // A reason name is a fixed word written in code, in the labels library or
+  // in the aggregator's own list: lower-case letters, digits and
+  // underscores. The writer never builds one from data. A name never carries
+  // label text, a dimension's name, a value, an asset id or any other word
+  // taken from a contributor. The type here is a plain string, so the
+  // message itself does not hold a writer to this; that is for the writer's
+  // tests.
+  //
+  // The set of names is open: a reader shows a reason it does not know by
+  // its name and never drops its count. A reason with a count of 0 is left
+  // out of the map.
+  map<string, uint32> withheld_by_reason = 3;
+
+  // The sum of withheld_by_reason's values. The writer keeps the two equal:
+  // it computes the total from the map it is about to send. A reader refuses
+  // a tally where the two disagree, whole; it does not pick one.
+  uint32 withheld_total = 4;
+
+  // When the aggregator counted. The same instant as observed_at on the
+  // class rows of the same emit. The writer always sets it. A reader refuses
+  // a tally with no time: it cannot be told from an old one.
+  google.protobuf.Timestamp observed_at = 5;
+
+  // Origin-node provenance, stamped by the aggregator as on the rollup
+  // messages. Its label fields stay unset: the tally is not released by
+  // label. Who may read it is decided by the owner-only read path, not by a
+  // label on the record.
+  openddil.telemetry.v1.Provenance provenance = 20;
+}
