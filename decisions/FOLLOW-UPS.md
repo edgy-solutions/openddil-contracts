@@ -3434,7 +3434,7 @@ heading, where nothing can be split. Verified by diffing: the change is
 | IH-1 | Pre-sync `?? 0` renders a confident zero *(see UD-4)* | open |
 | IH-2 | Three of four CM/ops quadrants rendered distinctly | open |
 | IH-3 | `tactical_events.severity` mixes two vocabularies | open |
-| IH-4 | Tier identity answered by URL, not asserted | open |
+| IH-4 | Tier identity answered by URL, not asserted | fixed 2026-09-05 |
 | IH-5 | Most-derived value carries weakest provenance | fixed 2026-08-12 |
 | IH-6 | Horizon renders as a bare duration, no basis | fixed 2026-08-12 |
 

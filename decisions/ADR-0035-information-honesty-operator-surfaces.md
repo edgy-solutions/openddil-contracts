@@ -346,7 +346,7 @@ person to touch the badge will meet it.
 reaches the UI with **no projector or schema change** — the fix is one
 producer line, one helper, one badge.
 
-`Status: open`
+`Status: fixed 2026-09-05`
 
 **IH-4 — "Which tier am I looking at?" is answered by the URL, not by
 the surface.** With three fixed views (GD-04) and the tier-presentation
@@ -357,6 +357,18 @@ which browser tab is the pilot site. The claim becomes checkable only
 when presentation is tier-parameterized; recorded now so the
 parameterization work inherits the requirement rather than discovering
 it.
+
+*Amended 2026-12-23 (anchor: `openddil-demo` 5ed9f3e, 2026-09-05, the
+tier-parameterized presentation; read on the default branch on
+2026-12-23):* fixed. The page now states which tier it shows. In tier mode
+the tier node's UI reads its tier block from the `deployment.json` the chart
+serves it, not from the URL, and every page carries a TIER chip in the top
+bar (`frontend/src/Root.tsx` lines 222 to 227): its text is the tier's label
+or id, and its hover title gives the tier id and its parent, or says it is
+the root. With no tier block, the page runs as the demo shell and says so
+on screen ("DEMO SHELL · all tiers composed"), so a composed view cannot be
+taken for one tier's instance. Both labels date from the anchor commit; the
+chip's line numbers are today's.
 
 ## Consequences
 
