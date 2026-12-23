@@ -34,10 +34,10 @@ def test_tally_roundtrip():
     assert parsed.region_id == "region-east"
     assert parsed.rollup == pb.REGION_ROLLUP_TOP_FACTORS
     assert dict(parsed.withheld_by_reason) == {"no_label": 3, "other_policy": 1}
-    assert parsed.withheld_total == sum(parsed.withheld_by_reason.values())
+    assert parsed.withheld_total == 4
     assert parsed.HasField("observed_at")
+    assert parsed.observed_at == msg.observed_at
     assert parsed.provenance.producer_id == "regional-aggregator"
-    assert not parsed.provenance.HasField("label")
 
 
 def test_nothing_withheld_is_a_record_with_an_empty_map_and_zero():

@@ -24,7 +24,13 @@ import "openddil/telemetry/v1/telemetry.proto";
 // Topic: region-withheld-tally, compacted, keyed "<region_id>|<rollup name>"
 // where the rollup name is the RegionRollup value's name without its
 // REGION_ROLLUP_ prefix, lower case (fleet_summary, top_factors,
-// wear_trends).
+// wear_trends). A rollup name holds no "|", so a reader splits the key at
+// its last "|".
+//
+// The key and the value both name the region and the rollup. The writer
+// builds the key from the value's two fields. A reader refuses a tally whose
+// key and value name a different region or a different rollup: neither one
+// wins.
 //
 // The aggregator emits one tally for a rollup every time it emits that
 // rollup's class rows, and also when nothing was withheld (an empty map and
@@ -53,18 +59,31 @@ message RegionWithheldTally {
   // by reason. A contributor is counted under exactly one reason.
   //
   // Keys are reason names: those of openddil_labels.rollup (no_label, and
-  // class_key_<reason> for a class that compiles to no key) and the
-  // aggregator's own for a label it could not use. The set is open: a reader
-  // shows a reason it does not know by its name and never drops its count.
-  // A reason with a count of 0 is left out of the map.
+  // class_key_<reason> for a class that compiles to no key, where <reason>
+  // is one of the library's refusal names) and the aggregator's own for a
+  // label it could not use.
+  //
+  // A reason name is a fixed word written in code, in the labels library or
+  // in the aggregator's own list: lower-case letters, digits and
+  // underscores. The writer never builds one from data. A name never carries
+  // label text, a dimension's name, a value, an asset id or any other word
+  // taken from a contributor. The type here is a plain string, so the
+  // message itself does not hold a writer to this; that is for the writer's
+  // tests.
+  //
+  // The set of names is open: a reader shows a reason it does not know by
+  // its name and never drops its count. A reason with a count of 0 is left
+  // out of the map.
   map<string, uint32> withheld_by_reason = 3;
 
-  // The sum of withheld_by_reason's values. A reader refuses a tally where
-  // the two disagree.
+  // The sum of withheld_by_reason's values. The writer keeps the two equal:
+  // it computes the total from the map it is about to send. A reader refuses
+  // a tally where the two disagree, whole; it does not pick one.
   uint32 withheld_total = 4;
 
   // When the aggregator counted. The same instant as observed_at on the
-  // class rows of the same emit.
+  // class rows of the same emit. The writer always sets it. A reader refuses
+  // a tally with no time: it cannot be told from an old one.
   google.protobuf.Timestamp observed_at = 5;
 
   // Origin-node provenance, stamped by the aggregator as on the rollup
