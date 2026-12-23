@@ -7,6 +7,13 @@
 names two exceptions to ADR-0029, both for null-label rows only: they are shown at their own edge to declare roles,
 and they are counted as a single number per tier.
 
+*Amended 2026-12-23 (anchors: the commits named here, each read on its default branch on 2026-12-23):* "Design only"
+is out of date. The decision's parts are built: the tables (`openddil-stack` 3664dcb), the declaration intake and the
+ingress lookup (`openddil-demo` 8c4c0e6, chart `openddil-helm` c8dfba5), the PEP's arrivals routes (`openddil-demo`
+8203df1 and 9cd5d0a) and the projector handlers (`openddil-projector` 80408e1), all 2026-10-15. Of the 2026-11-27
+amendment, item 1 is built (`openddil-demo` 3afdb49, merged 2026-12-03). Item 3, one null-label count per tier, was
+not found on any default branch.
+
 **Proposed 2026-10-15.** Extends ADR-0029 §3 (labels propagate, never default) with a second label source: a
 declaration record in the owning tier's store. Uses ADR-0047 (the observed id is opaque; serial correlation is the
 mapper's concern) and ADR-0044 (lifecycle columns unchanged). Adds a fielding record to Contract B
@@ -294,6 +301,9 @@ declaration), with no label clause, and counted them in N. Item 1 closes that.
 
 **Not established.** Design only. The code read at `openddil-demo` `01b5ae4` does not yet do items 1 and 3. Nothing
 here was run.
+
+*Amended 2026-12-23 (anchor: `openddil-demo` 3afdb49):* item 1 is now built. Item 3 is still not found. See the
+amendment under "Status".
 
 ## Consequences
 

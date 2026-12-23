@@ -402,6 +402,18 @@ units make advisory production configurable.
 string that already means the right thing in English is a strong
 attractor. It attracted before this ADR was written.
 
+*Amended 2026-12-23 (anchors: `openddil-contracts` b3ced4d,
+`openddil-cm-service` 8228808 and `openddil-demo` 68522c6, all 2026-08-15;
+read on each default branch on 2026-12-23):* the machine-produced field now
+carries provenance. `ConfigurationDiscrepancy.advisory_provenance`
+(`AdvisoryProvenance`, `discrepancy.proto`) holds the basis, the producer,
+its version, the config hash, the rule id and the inputs. The analyzer
+stamps it in the one function that every construction site goes through,
+and the demo shows on screen what produced the advice.
+`ManualDiscrepancyRaised.recommended_action` (`cm_events.proto`) is still a
+bare `string`. It is the second of "the existing two fields" above, so the
+row stays open.
+
 `Status: open`
 
 **AE-3 — Supply-only.** No demand model of any kind exists, named in §4,

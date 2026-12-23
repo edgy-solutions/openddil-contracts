@@ -479,6 +479,16 @@ human with the screen in front of them, and the screen looks right.
 Both rungs now carry a warning citing this row, so the ladder cannot be
 walked into innocently before the tier-presentation arc lands.
 
+*Amended 2026-12-23 (anchor: the default branches of `openddil-helm` and
+`openddil-demo`, read 2026-12-23):* the row is still open. No default branch
+has a general check that each setting the chart sets has a reader. The
+nearest is the helm repo's `scripts/check-tier-config.sh` (568ce17,
+2026-09-05), which checks the tier list's contract only. One half is
+proposed in a draft pull request to `openddil-demo`
+(`feat/gateway-settings-list`), not merged: a generated list of every
+environment setting the gateway reads, kept true by a test. A check that
+compares the chart's settings with such lists does not exist.
+
 `Status: open`
 
 **UD-10 — A tier node and the root share consumer-group names on a shared

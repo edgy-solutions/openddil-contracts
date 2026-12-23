@@ -8,6 +8,18 @@ paragraph to §4, a new §6 and a lab2 section. §1, §3 and §5 stand. Decided 
 approval: a person's home tier follows the system of record's assignment (§2). Design only: nothing here is
 built, and nothing is deployed. Draft 2026-09-29.
 
+*Amended 2026-12-23 (anchors: `openddil-helm` 46566d1, 2026-10-28;
+`openddil-helm` ebc868b and `openddil-demo` 5877a21, 2026-10-29; read on
+each default branch on 2026-12-23):* "Design only: nothing here is built"
+is out of date. Of "The next increment", items 1 and 2 (helm 46566d1) and
+items 5, 6 and 7 (helm ebc868b, demo 5877a21) are on the default branches.
+Item 9 was measured, as the progress note of 2026-10-29 in that section
+records. Items 3 (the `parent` alias and the first-broker-login flow), 4
+(the `upstream_sub` mappers and the `identity_link_mismatch` refusal) and 8
+(the brokered path in `scripts/oidc_login.py`) are on no default branch.
+Draft pull requests propose item 4's refusal (`openddil-demo`) and item 8
+(`openddil-helm`). This amendment does not say what is deployed now.
+
 v1 put a full realm replica at each tier, with every user and every credential.
 **v2 keeps a realm at each tier and adds trust between tiers.** Each tier's realm
 holds every person with their pinned id. It holds credentials only for the people
