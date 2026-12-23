@@ -17,6 +17,9 @@
 #   check 4  every row's home HAS a token (so check 3 cannot be skipped by
 #            absence — absence answering as agreement is the disease this
 #            tooling exists to fight)
+#   check 5  the evidence index's generated rows equal the directory; its hand
+#            rows have the right shape. NOT checked: that any hand row is
+#            true, or that the cited artifact exists in another repository.
 #
 #   NOT checked: whether a status is TRUE. Check 3 proves the index AGREES
 #   with the home; both can be wrong together. Only a human reading the home
@@ -166,6 +169,12 @@ if [ -n "$status_report" ]; then
   fail=1
 fi
 
+# --- check 5: the evidence index (ADR-0037 VE-1) ---
+if ! python3 ../scripts/evidence-index.py --root ..; then
+  echo "FAIL: the evidence index is stale or malformed (details above)"
+  fail=1
+fi
+
 # ---------------------------------------------------------------------------
 # CROSS-REPO CITATIONS — ADR numbers now name two different documents
 # ---------------------------------------------------------------------------
@@ -238,7 +247,8 @@ fi
 if [ -n "${PINS_OUT:-}" ]; then printf '%s\n' "$pins" > "$PINS_OUT"; fi
 
 if [ "$fail" -eq 0 ]; then
-  echo "decision indexes clean: $(echo "$corpus" | wc -l | tr -d ' ') IDs, all documents indexed, all statuses agree"
+  echo "decision indexes clean: $(echo "$corpus" | wc -l | tr -d ' ') IDs, all documents indexed, all statuses agree,"
+  echo "the evidence index matches the directory."
   echo "note: 'agree' means the index matches the home, NOT that either is true."
   echo "cross-repo citations: $(printf '%s
 ' "$xrefs" | grep -c . || true) prefixed, all prefixes known,"

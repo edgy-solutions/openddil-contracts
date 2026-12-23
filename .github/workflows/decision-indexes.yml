@@ -43,6 +43,8 @@ on:
       - 'scripts/check-iagent-citation-pins.sh'
       - '.github/invincible-agent.ref'
       - 'tests/test_iagent_citation_pins.py'
+      - 'scripts/evidence-index.py'
+      - 'tests/test_evidence_index.py'
       - '.github/workflows/decision-indexes.yml'
   pull_request:
     paths:
@@ -51,6 +53,8 @@ on:
       - 'scripts/check-iagent-citation-pins.sh'
       - '.github/invincible-agent.ref'
       - 'tests/test_iagent_citation_pins.py'
+      - 'scripts/evidence-index.py'
+      - 'tests/test_evidence_index.py'
       - '.github/workflows/decision-indexes.yml'
   schedule:
     - cron: '29 6 * * *'
@@ -105,4 +109,4 @@ jobs:
       - run: pip install pyyaml pytest
 
       - name: The pin check refuses each defect, and this workflow keeps its shape
-        run: pytest -q tests/test_iagent_citation_pins.py
+        run: pytest -q tests/test_iagent_citation_pins.py tests/test_evidence_index.py

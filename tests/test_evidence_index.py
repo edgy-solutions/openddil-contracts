@@ -1,0 +1,227 @@
+"""
+test_evidence_index.py — decisions/EVIDENCE-INDEX.md (ADR-0037, gap VE-1) is generated where it can be,
+and checked for shape where it cannot.
+
+scripts/evidence-index.py regenerates the finding-document table and checks the hand table's rows;
+scripts/check-decision-indexes.sh runs it as check 5. Hermetic: temp copies of decisions/ and scripts/,
+the script run as a subprocess. No row is checked for truth, and these tests do not pretend otherwise.
+
+The bash used is OPENDDIL_BASH if set, else the first `bash` on PATH.
+"""
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+
+import pytest
+import yaml
+
+ROOT = pathlib.Path(__file__).parent.parent
+SCRIPT = ROOT / "scripts" / "evidence-index.py"
+INDEX = ROOT / "scripts" / "check-decision-indexes.sh"
+WF = ROOT / ".github" / "workflows" / "decision-indexes.yml"
+BASH = os.environ.get("OPENDDIL_BASH") or shutil.which("bash")
+HAND_END = "<!-- evidence-index:hand:end -->"
+GOOD = "| EV-01 | test run | the thing ran | 2026-11-01 | abc1234 | `openddil-helm:tests/x.sh` |"
+
+
+def tree(tmp_path):
+    shutil.copytree(ROOT / "decisions", tmp_path / "decisions")
+    shutil.copytree(ROOT / "scripts", tmp_path / "scripts")
+    (tmp_path / ".github").mkdir()
+    shutil.copy(ROOT / ".github" / "invincible-agent.ref", tmp_path / ".github" / "invincible-agent.ref")
+    return tmp_path
+
+
+def run(root, *args):
+    return subprocess.run([sys.executable, "-B", str(root / "scripts" / "evidence-index.py"),
+                           "--root", str(root), *args], capture_output=True, text=True)
+
+
+def idx(root):
+    return root / "decisions" / "EVIDENCE-INDEX.md"
+
+
+def add_rows(root, *rows):
+    p = idx(root)
+    p.write_text(p.read_text(encoding="utf-8").replace(HAND_END, "\n".join(rows) + "\n" + HAND_END),
+                 encoding="utf-8")
+
+
+def doc(root, name, body):
+    (root / "decisions" / name).write_text(body, encoding="utf-8")
+
+
+def row_for(root, stem):
+    return next(l for l in idx(root).read_text(encoding="utf-8").splitlines() if l.startswith(f"| {stem} |"))
+
+
+def test_the_real_tree_passes_check():
+    r = subprocess.run([sys.executable, "-B", str(SCRIPT), "--check"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+    assert "27 generated row(s)" in r.stdout
+
+
+def test_the_real_tree_passes_the_index_script():
+    r = subprocess.run([BASH, str(INDEX)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "evidence index" in r.stdout
+
+
+def test_a_new_finding_document_without_regeneration_fails_and_the_diff_names_it(tmp_path):
+    t = tree(tmp_path)
+    doc(t, "AUDIT-2099-01-01-x.md", "# Audit x\n")
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "AUDIT-2099-01-01-x" in r.stdout
+    assert "run: python3 scripts/evidence-index.py --write" in r.stdout
+
+
+def test_write_repairs_and_is_byte_stable(tmp_path):
+    t = tree(tmp_path)
+    doc(t, "AUDIT-2099-01-01-x.md", "# Audit x\n")
+    assert run(t, "--write").returncode == 0
+    assert run(t, "--check").returncode == 0
+    first = idx(t).read_bytes()
+    assert run(t, "--write").returncode == 0
+    assert idx(t).read_bytes() == first
+    assert b"AUDIT-2099-01-01-x" in first
+
+
+def test_write_touches_nothing_outside_the_markers(tmp_path):
+    t = tree(tmp_path)
+    add_rows(t, GOOD)
+    before = idx(t).read_text(encoding="utf-8")
+    doc(t, "DESIGN-2099-01-01-y.md", "# Design y\n")
+    run(t, "--write")
+    after = idx(t).read_text(encoding="utf-8")
+    cut = lambda s: (s.split("generated:begin -->")[0], s.split("generated:end -->")[1])
+    assert cut(before) == cut(after)
+
+
+def test_a_generated_row_deleted_by_hand_fails(tmp_path):
+    t = tree(tmp_path)
+    lines = idx(t).read_text(encoding="utf-8").splitlines(keepends=True)
+    drop = next(i for i, l in enumerate(lines) if l.startswith("| AUDIT-2026-08-07"))
+    del lines[drop]
+    idx(t).write_text("".join(lines), encoding="utf-8")
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "AUDIT-2026-08-07" in r.stdout
+
+
+def test_an_anchor_line_gives_stated_and_none_gives_not_stated(tmp_path):
+    t = tree(tmp_path)
+    doc(t, "AUDIT-2099-01-01-a.md", "# With\n\n**Anchor:** abc1234\n")
+    doc(t, "AUDIT-2099-01-02-b.md", "# Dotted\n\nx · **Anchor:** abc1234\n")
+    doc(t, "AUDIT-2099-01-03-c.md", "# Without\n\nAnchor: not bold\n")
+    run(t, "--write")
+    assert "| stated in the document |" in row_for(t, "AUDIT-2099-01-01-a")
+    assert "| stated in the document |" in row_for(t, "AUDIT-2099-01-02-b")
+    assert "| not stated |" in row_for(t, "AUDIT-2099-01-03-c")
+
+
+def test_a_pipe_in_a_title_is_escaped(tmp_path):
+    t = tree(tmp_path)
+    doc(t, "AUDIT-2099-01-01-p.md", "# a | b\n")
+    run(t, "--write")
+    assert "| a \\| b |" in row_for(t, "AUDIT-2099-01-01-p")
+    assert run(t, "--check").returncode == 0
+
+
+BAD = {
+    "bad ID": ("| EV-1 | test run | w | 2026-11-01 | abc1234 | `openddil-helm:a` |", "ID"),
+    "bad form": ("| EV-01 | vibes | w | 2026-11-01 | abc1234 | `openddil-helm:a` |", "Form"),
+    "bad date": ("| EV-01 | test run | w | 2026-1-01 | abc1234 | `openddil-helm:a` |", "When"),
+    "bad version": ("| EV-01 | test run | w | 2026-11-01 | v1 | `openddil-helm:a` |", "Version"),
+    "unknown repo": ("| EV-01 | test run | w | 2026-11-01 | abc1234 | `openddil-nope:a` |", "Where"),
+    "missing link": ("| EV-01 | test run | w | 2026-11-01 | abc1234 | [x](NOPE.md) |", "does not exist"),
+    "long what": (f"| EV-01 | test run | {'w' * 201} | 2026-11-01 | abc1234 | `openddil-helm:a` |", "201 characters"),
+    "cell count": ("| EV-01 | test run | w | 2026-11-01 | abc1234 |", "5 cells"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(BAD))
+def test_each_hand_row_rule_refuses_its_defect(tmp_path, name):
+    row, needle = BAD[name]
+    t = tree(tmp_path)
+    add_rows(t, row)
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert needle in r.stdout
+
+
+def test_a_duplicate_id_is_refused(tmp_path):
+    t = tree(tmp_path)
+    add_rows(t, GOOD, GOOD)
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "duplicated" in r.stdout
+
+
+def test_two_bad_rows_are_both_reported(tmp_path):
+    t = tree(tmp_path)
+    add_rows(t, BAD["bad date"][0], BAD["bad version"][0].replace("EV-01", "EV-02"))
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "When" in r.stdout and "Version" in r.stdout
+
+
+def test_a_good_hand_row_of_each_form_passes(tmp_path):
+    t = tree(tmp_path)
+    add_rows(
+        t,
+        "| EV-01 | finding document | a | 2026-11-01 | abc1234 | `openddil-contracts:decisions/x.md` |",
+        "| EV-02 | executed procedure | b | 2026-11-02 | chart 1.2.3 | `openddil-helm:docs/p.md` |",
+        "| EV-003 | test run | c | 2026-11-03 | not stated | [R](README.md) |",
+        "| EV-04 | measured pair | d | 2026-11-04 | " + "a" * 40 + " | `openddil-stack:m` |",
+    )
+    r = run(t, "--check")
+    assert r.returncode == 0, r.stdout
+    assert "4 hand row(s)" in r.stdout
+
+
+@pytest.mark.parametrize("marker", ["<!-- evidence-index:generated:begin -->", HAND_END])
+def test_a_missing_marker_fails(tmp_path, marker):
+    t = tree(tmp_path)
+    p = idx(t)
+    p.write_text(p.read_text(encoding="utf-8").replace(marker + "\n", ""), encoding="utf-8")
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "markers" in r.stdout
+
+
+def test_a_duplicated_marker_fails(tmp_path):
+    t = tree(tmp_path)
+    add_rows(t, HAND_END)
+    assert run(t, "--check").returncode == 1
+
+
+def test_the_index_script_fails_on_a_stale_index(tmp_path):
+    t = tree(tmp_path)
+    doc(t, "AUDIT-2099-01-01-x.md", "# Audit x\n")
+    readme = t / "decisions" / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8") + "\n- [AUDIT-2099-01-01-x.md](AUDIT-2099-01-01-x.md)\n",
+                      encoding="utf-8")
+    r = subprocess.run([BASH, str(t / "scripts" / "check-decision-indexes.sh")], capture_output=True, text=True)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "evidence" in r.stdout.lower()
+    run(t, "--write")
+    r = subprocess.run([BASH, str(t / "scripts" / "check-decision-indexes.sh")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def _wf():
+    return yaml.safe_load(WF.read_text(encoding="utf-8"))
+
+
+def test_the_workflow_path_lists_name_both_new_files_and_the_pytest_step_runs_the_test():
+    on = _wf()[True]
+    for event in ("push", "pull_request"):
+        for p in ("scripts/evidence-index.py", "tests/test_evidence_index.py"):
+            assert p in on[event]["paths"], (event, p)
+    steps = _wf()["jobs"]["check"]["steps"]
+    pytest_runs = [s["run"] for s in steps if "pytest -q" in s.get("run", "")]
+    assert any("tests/test_evidence_index.py" in r and "tests/test_iagent_citation_pins.py" in r
+               for r in pytest_runs)
