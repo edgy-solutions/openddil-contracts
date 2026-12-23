@@ -122,3 +122,53 @@ def test_the_site_door_stays_central_only_under_a_holder_scoped_policy():
 
     assert run(STEWARD) == DoorRefused("value_not_stewarded", H)
     assert run(REGISTRAR) == DoorAccepted(A, {H: ["H1"]}, (H,), ((H, "central"),))
+
+
+def test_site_removal_plus_addition_in_one_change_needs_central():
+    # H1 goes out and H2 comes in: the removal widens, so the named role is needed.
+    from test_labels_door import REGISTRAR, STEWARD, _held
+    held = _held(False)
+    old = ({H: ["H1"]}, A, True)
+
+    def run(role):
+        return check_site_dims({H: ["H2"]}, held, A, kind="site", records=["entity"], replaced=old, role=role)
+
+    assert run(STEWARD) == DoorRefused("value_not_stewarded", H)
+    assert run("clerk") == REFUSED
+    assert run(None) == REFUSED
+    assert run(REGISTRAR) == DoorAccepted(A, {H: ["H2"]}, (H,), ((H, "central"),))
+
+
+def test_site_withdrawal_with_dims_is_central_only_under_a_holder_scoped_policy():
+    from test_labels_door import REGISTRAR, STEWARD, _held
+    held = _held(False)
+    stored = {H: ["H1"]}
+    # The withdrawal path never reads holder_widen_roles, so a steward gets the
+    # plain not-named refusal here, not value_not_stewarded.
+    assert check_site_withdrawal(stored, held, A, declared_under=A, role=STEWARD) == REFUSED
+    assert check_site_withdrawal(stored, held, A, declared_under=A, role="clerk") == REFUSED
+    assert check_site_withdrawal(stored, held, A, declared_under=A, role=None) == REFUSED
+    assert check_site_withdrawal(stored, held, A, declared_under=A, role=REGISTRAR) is None
+    # An empty restrictive set names no holder, so any role may withdraw it.
+    assert check_site_withdrawal({H: []}, held, A, declared_under=A, role=STEWARD) is None
+
+
+def test_site_mixed_judges_a_holder_role_in_one_policy_and_central_in_the_other_is_refused():
+    from test_labels_door import PROGRAM as PROG, REGISTRAR, STEWARD, _hpolicy
+    from openddil_labels.policy import policy_from_data
+    # The active policy names the steward role centrally; the pending one, which is
+    # chosen because it also declares program, names it as a holder role only.
+    _, da = _hpolicy(A, "2026-12-02T04:10:00Z", holder_roles=(), roles=(STEWARD,))
+    _, db = _hpolicy(B, "2026-12-03T00:00:00Z")
+    db["policy"]["dimensions"].append(PROG)
+    held = {A: policy_from_data(da), B: policy_from_data(db)}
+    old = ({H: ["H1", "H2"], "program": ["P1"]}, A, True)
+
+    def run(role):
+        return check_site_dims({H: ["H1"], "program": ["P1"]}, held, A, kind="site",
+                               records=["entity"], replaced=old, role=role)
+
+    # The site door has no stewards, so the holder route is closed in the pending policy.
+    assert run(STEWARD) == DoorRefused("value_not_stewarded", H)
+    # The central role of the pending policy is not named by the active one.
+    assert run(REGISTRAR) == REFUSED
