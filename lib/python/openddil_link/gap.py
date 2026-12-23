@@ -38,8 +38,9 @@ with it, so a receiver can count each case:
                   stored.
   DUPLICATE       the seq is already held for that boot; nothing changes.
   OUTSIDE_WINDOW  the seq was stored and pruning removed it in the same call
-                  (it lies below the retained window, or its whole boot was
-                  removed); it is not held when observe returns.
+                  (it lies below the retained window); it is not held when
+                  observe returns. A seq of a boot that was removed whole is
+                  OLDER_SENDER, never this.
                   A re-sent seq that was already pruned counts here, not as
                   DUPLICATE, so duplicates are undercounted once pruning has
                   started.
