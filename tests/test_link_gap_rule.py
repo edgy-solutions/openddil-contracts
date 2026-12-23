@@ -12,7 +12,15 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib" / "python"))
 
-from openddil_link.gap import GapTally, GapTracker  # noqa: E402
+from openddil_link.gap import (  # noqa: E402
+    DUPLICATE,
+    OLDER_SENDER,
+    OUTSIDE_WINDOW,
+    STORED,
+    UNSEQUENCED,
+    GapTally,
+    GapTracker,
+)
 
 VECTORS = json.loads(
     (pathlib.Path(__file__).resolve().parents[1] / "lib/python/openddil_link/vectors/gap_rule.json").read_text()
@@ -217,3 +225,61 @@ def test_largest_uint64_seq_is_accepted():
     t.observe(2**64 - 1, "A", 0, 1.0)
     assert not t.saw_unsequenced
     assert t.stored_seqs == 1
+
+
+def test_observe_says_unsequenced():
+    t = GapTracker(15.0, 5)
+    assert t.observe(0, "A", 0, 1.0) == UNSEQUENCED
+    assert t.observe(3, "", 0, 2.0) == UNSEQUENCED
+    assert t.observe(-1, "A", 0, 3.0) == UNSEQUENCED
+    assert t.saw_unsequenced
+    assert t.stored_seqs == 0
+
+
+def test_observe_says_older_sender():
+    t = GapTracker(15.0, 2)
+    for seq in (1, 2):
+        t.observe(seq, "A", 0, float(seq))
+    for seq in (1, 2):
+        assert t.observe(seq, "B", 0, 10.0 + seq) == STORED
+    # Boot A was dropped when boot B filled the window.
+    assert t.observe(3, "A", 0, 20.0) == OLDER_SENDER
+    assert t.stored_seqs == 2
+
+
+def test_observe_says_duplicate():
+    t = GapTracker(15.0, 5)
+    assert t.observe(4, "A", 0, 1.0) == STORED
+    assert t.observe(4, "A", 0, 2.0) == DUPLICATE
+    assert t.stored_seqs == 1
+
+
+def test_observe_says_outside_window():
+    t = GapTracker(15.0, 2)
+    assert t.observe(5, "A", 0, 1.0) == STORED
+    assert t.observe(6, "A", 0, 2.0) == STORED
+    # Seq 1 is below the two retained seqs and is pruned in the same call.
+    assert t.observe(1, "A", 0, 3.0) == OUTSIDE_WINDOW
+    assert t.stored_seqs == 2
+
+
+def test_observe_says_stored():
+    t = GapTracker(15.0, 2)
+    assert t.observe(1, "A", 0, 1.0) == STORED
+    assert t.observe(2, "A", 0, 2.0) == STORED
+    # A new top seq is held even though it pushes the lowest one out.
+    assert t.observe(3, "A", 0, 3.0) == STORED
+    assert t.stored_seqs == 2
+
+
+@pytest.mark.parametrize("case", VECTORS, ids=[c["name"] for c in VECTORS])
+def test_observe_outcomes_leave_vector_tallies_unchanged(case):
+    t = GapTracker(case["fresh_max_age_s"], case["loss_window"])
+    outcomes = {t.observe(seq, boot_id, lag, at) for seq, boot_id, lag, at in case["arrivals"]}
+    assert outcomes <= {UNSEQUENCED, OLDER_SENDER, DUPLICATE, OUTSIDE_WINDOW, STORED}
+    got = t.tally(case["now_s"])
+    exp = case["expected"]
+    assert got.lost == exp["lost"]
+    assert got.in_flight == exp["in_flight"]
+    if "received" in exp:
+        assert got.received == exp["received"]

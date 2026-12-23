@@ -28,12 +28,31 @@ can never fall in the window (the window takes the most recent decided seqs,
 and that many received ones already sit above them), so they are dropped. The
 stored seqs stay at about loss_window. received, lost and in_flight in a tally
 count what is retained, which covers at least the window.
+
+GapTracker.observe returns one string per arrival, saying what the rule did
+with it, so a receiver can count each case:
+
+  UNSEQUENCED     the seq is malformed or zero, or the boot_id is empty;
+                  saw_unsequenced is set and nothing is stored.
+  OLDER_SENDER    the boot_id belongs to a boot already dropped; nothing is
+                  stored.
+  DUPLICATE       the seq is already held for that boot; nothing changes.
+  OUTSIDE_WINDOW  the seq was stored and pruning removed it in the same call
+                  (it lies below the retained window, or its whole boot was
+                  removed); it is not held when observe returns.
+  STORED          the seq is held when observe returns.
 """
 
 from collections import deque
 from dataclasses import dataclass
 
 _MAX_SEQ = 2**64 - 1
+
+UNSEQUENCED = "unsequenced"
+OLDER_SENDER = "older_sender"
+DUPLICATE = "duplicate"
+OUTSIDE_WINDOW = "outside_window"
+STORED = "stored"
 
 
 @dataclass(frozen=True)
@@ -61,7 +80,7 @@ class GapTracker:
     def stored_seqs(self) -> int:
         return sum(len(b) for b in self._boots.values())
 
-    def observe(self, seq: int, boot_id: str, bridge_lag: int, arrived_at_s: float) -> None:
+    def observe(self, seq: int, boot_id: str, bridge_lag: int, arrived_at_s: float) -> str:
         # seq is uint64 on the wire; anything else (bool included) is malformed
         # and is treated like an unsequenced arrival.
         if (
@@ -72,14 +91,17 @@ class GapTracker:
             or boot_id == ""
         ):
             self.saw_unsequenced = True
-            return
+            return UNSEQUENCED
         if boot_id in self._dropped:
-            return
+            return OLDER_SENDER
         seqs = self._boots.setdefault(boot_id, {})
         if seq in seqs:
-            return
+            return DUPLICATE
         seqs[seq] = (arrived_at_s, bridge_lag)
         self._prune()
+        if seq in self._boots.get(boot_id, ()):
+            return STORED
+        return OUTSIDE_WINDOW
 
     def _prune(self) -> None:
         # Walk received seqs newest-first to find the loss_window-th.

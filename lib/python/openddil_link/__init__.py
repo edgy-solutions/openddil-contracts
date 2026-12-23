@@ -6,16 +6,21 @@ take plain numbers and do not import the generated protos. The shared vectors
 under vectors/ let another language check itself against these rules.
 """
 
-from .gap import GapTally, GapTracker
+from .gap import DUPLICATE, OLDER_SENDER, OUTSIDE_WINDOW, STORED, UNSEQUENCED, GapTally, GapTracker
 from .thresholds import Thresholds, down_after_s
 from .view import Decision, Observation, decide
 
 __all__ = [
+    "DUPLICATE",
     "Decision",
     "GapTally",
     "GapTracker",
+    "OLDER_SENDER",
+    "OUTSIDE_WINDOW",
     "Observation",
+    "STORED",
     "Thresholds",
+    "UNSEQUENCED",
     "decide",
     "down_after_s",
 ]
