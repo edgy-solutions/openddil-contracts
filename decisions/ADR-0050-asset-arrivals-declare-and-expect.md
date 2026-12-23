@@ -19,6 +19,11 @@ mapper's concern) and ADR-0044 (lifecycle columns unchanged). Adds a fielding re
 site declaration, following ADR-0055 §1a, signed the same date. It takes effect on each deployment only in
 load-before-amend order. See [the amendment](#amendment-2026-11-06-ruled-a-default-is-not-a-declaration).
 
+**Amendment ruled 2026-12-23:** the declaring account and central read a declaration, and nobody else. Whether an
+asset's existence is hidden is a deployment setting; the labs' "not hidden" is a lab setting, not a product default.
+With hiding on, the arrivals listing is served only to central and to an account with a declaration at that edge.
+See [the amendment](#amendment-2026-12-23-ruled-who-reads-a-declaration-and-whether-an-asset-is-hidden).
+
 ## Context
 
 - **Labels come from one file today.** Ingress stamps `originator_nation` and `releasable_to` from the deployment's
@@ -295,6 +300,67 @@ declaration), with no label clause, and counted them in N. Item 1 closes that.
 **Not established.** Design only. The code read at `openddil-demo` `01b5ae4` does not yet do items 1 and 3. Nothing
 here was run.
 
+## Amendment 2026-12-23 (ruled): who reads a declaration, and whether an asset is hidden
+
+**Ruled by the project owner, 2026-12-23,** in three parts, recorded here as E, G and the listing rule. The record
+held no rule for the first two before this amendment.
+
+**Why.** §2 says who may write a declaration and that it names its declarer. It does not say who may read one back,
+and a declaration says which holder an asset's data belongs to. Nor does any part of this record say whether a viewer
+who may not see an asset's data learns that the asset exists.
+
+1. **E: the declaring account and central read a declaration, and nobody else.** This is one rule for every
+   deployment.
+   - The label filter runs first. E only narrows what it admits, and never widens it.
+   - The declaring account is the one whose subject equals the record's declarer. An empty subject matches no record.
+   - A read by any other account is refused, and the refusal is recorded like any other refusal.
+   - Central means a role the declaration door names as able to widen (its `widen_roles`). How a read, which has no
+     request, asks the door's question is not ruled here (see "Not decided").
+2. **G: whether an asset's existence is hidden is a deployment setting.** On the labs it is not hidden, and that is a
+   lab setting, not a product default. The ruling says no more about the default.
+   - "Hidden" means that a viewer who may not see a part of an asset's record is not told that the part exists.
+     "Not hidden" means the part is marked as withheld.
+3. **The arrivals listing, with hiding on, is served only to central and to an account with a declaration at that
+   edge.** Any other account is refused, and the refusal is recorded like the others.
+   - Only a person's declaration at that edge counts. A label row from the deployment's file does not.
+   - With hiding off, the listing is as §3 and the 2026-11-27 amendment describe.
+
+**What the switch does not cover.**
+
+- **The own-declaration gap.** An account with a declaration at an edge is served the listing, and the listing leaves
+  out every asset already declared there. So that account can still tell that other declarations exist at that
+  edge. The listing rule does not close this. A test pins it as the behaviour today, so the rule is not read as
+  complete.
+- **Places still open,** each of which can tell an account about something its labels do not admit. Whether "hidden"
+  covers each is not ruled:
+  1. The arrivals summary lists every edge that holds any asset, with zero counts where the viewer may see none.
+     The counts are filtered; the list of edges is not.
+  2. The declare route answers that a serial is already correlated to an asset from a lookup not filtered by label.
+  3. The arrivals listing drops an expected serial when any correlation holds it, from the same unfiltered lookup.
+  4. The site declaration routes answer a stored rule that does not decode before the admission test, and an
+     exemption, which every declarer sees, carries the asset id.
+  5. An unlabelled, undeclared asset is listed and counted for every account that may declare at its edge. That is
+     the 2026-11-27 amendment's item 2 and item 3, by design.
+  6. The route that amends a declaration's dimensions reads the stored declaration by label only, not by declarer, so
+     its answer can tell an account the record's labels admit that another account's declaration exists.
+
+**What it changes in the 2026-11-27 amendment.** Item 2 shows a null-label row at its own edge to the declare roles.
+With hiding on, a declare role with no declaration at that edge is refused the listing, so it is not shown those
+rows, and a first declaration at an edge cannot start from the listing. The declare route itself is unchanged. With
+hiding off, as on the labs, item 2 stands as written. Whether item 2 should hold with hiding on is not ruled.
+
+**Not decided.**
+- **The default.** The builds so far take "hidden" as the default, the stricter choice, so a deployment that sets
+  nothing discloses nothing. The ruling marks the labs' value as not the default and does not name the default.
+- The setting's name and where it is set.
+- What "hidden" means for counts that include an asset the viewer cannot see.
+- Whether "hidden" covers each place listed above.
+- How central is judged for a read: per dimension or for every dimension, and against which held policy while a
+  newer policy is held.
+
+**Not established.** The read rule, the setting and the listing rule are built in draft changes to `openddil-demo`,
+not merged. Nothing here has run on a lab.
+
 ## Consequences
 
 ### Positive
@@ -321,3 +387,4 @@ here was run.
 - 2026-10-15: §2 item 4: cm-service reads the declaration on first-seen registration, so a declared baseline survives a state wipe. Reset: declarations are kept unless `clearExerciseDeclarations` is set.
 - 2026-11-06 (ruled): §2 item 6 step 3, the deployment default, replaced by a cited site declaration; load before amend. See the amendment.
 - 2026-11-27 (ruled): labelled undeclared rows follow the label rule; null-label rows are shown at their own edge to declare roles only; N is a single number per tier, never broken down. Accepted as amended. See the amendment.
+- 2026-12-23 (ruled): the declaring account and central read a declaration; hiding an asset's existence is a deployment setting, and the labs' "not hidden" is a lab setting, not a product default; with hiding on, the arrivals listing goes only to central and to an account with a declaration at that edge. The own-declaration gap and six other places stay open. See the amendment.
