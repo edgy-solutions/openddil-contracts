@@ -349,10 +349,11 @@ with no new declaration.
      already had both, such a close was exported when it closed, or was withheld for a reason of its own.
    - The asset's record keeps a mark that its catch-up has run, so it runs once per asset. The release under rule 1
      sets the same mark, but only once it has read the store: with no store it leaves the catch-up owed.
-   - An asset that neither reports nor has a recheck scheduled is caught up when it next runs. A scheduled recheck
-     runs it again only once the recheck fix in cm-service (branch `fix/recheck-after-fired`) is built. Until then a
-     recheck that has fired blocks every later one, so a silent asset whose first recheck fired before the deploy is
-     caught up only on its next telemetry event.
+   - An asset that neither reports nor has a recheck scheduled is caught up when it next runs. Today a recheck that
+     has fired blocks every later one. The recheck fix in cm-service (branch `fix/recheck-after-fired`) stops that:
+     once it is built, an asset with a recheck still pending, or one that reports after the deploy, keeps getting
+     rechecks, and a recheck can run its catch-up. The fix does not wake an asset that is already silent: one whose
+     recheck fired before the deploy runs again only on its next telemetry event, with or without the fix.
    - Without a store, nothing is read and the catch-up is logged and counted as skipped. It is not marked as run, so
      an asset that runs while no store is configured is caught up on its first run once a store exists.
 
