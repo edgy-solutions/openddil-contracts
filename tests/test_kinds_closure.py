@@ -310,3 +310,55 @@ def test_cli_bad_argv():
     assert run_cli("--report").returncode == 2
     assert run_cli("--nope").returncode == 2
     assert run_cli("--write", "x").returncode == 2
+
+
+# Keywords the walk does not traverse, and x-free-text on a node that is not a string. Each case is a name, a schema
+# and the findings and free-text pointers the check gives today. Where today's answer is not the intended one, the
+# test is named test_known_gap_... and says so.
+
+CLOSED_ROOT = {"type": "object", "additionalProperties": False}
+OPEN_SUB = {"type": "object"}
+
+
+def _report_pairs(schema):
+    r = check_kind(schema)
+    return [(f["finding"], f["pointer"]) for f in r["findings"]], r["free_text"]
+
+
+def test_known_gap_not_subschema_is_never_judged():
+    # KNOWN GAP: a subschema under `not` should be judged (or the keyword should be reported as not traversed).
+    # Today the open object under `not` raises no finding, so the kind reads as clean.
+    schema = dict(CLOSED_ROOT, **{"not": OPEN_SUB})
+    assert _report_pairs(schema) == ([], [])
+    assert check_kind(schema)["clean"] is True
+
+
+def test_known_gap_propertynames_subschema_is_never_judged():
+    # KNOWN GAP: a subschema under `propertyNames` should be judged. Today an unbounded string there is not reported.
+    schema = dict(CLOSED_ROOT, propertyNames={"type": "string"})
+    assert _report_pairs(schema) == ([], [])
+    assert check_kind(schema)["clean"] is True
+
+
+def test_known_gap_dependencies_subschema_is_never_judged():
+    # KNOWN GAP: a subschema under draft-07 `dependencies` should be judged. Today an open object there is not
+    # reported (dependentSchemas, its 2019-09 name, is walked).
+    schema = dict(CLOSED_ROOT, dependencies={"a": OPEN_SUB})
+    assert _report_pairs(schema) == ([], [])
+    assert check_kind(schema)["clean"] is True
+    walked = dict(CLOSED_ROOT, dependentSchemas={"a": OPEN_SUB})
+    assert _report_pairs(walked) == ([("object_open", "/dependentSchemas/a")], [])
+
+
+def test_known_gap_free_text_on_non_string_is_recorded():
+    # KNOWN GAP: x-free-text only means something on a string. Today it is recorded in free_text on any node, with no
+    # finding, so an object marked free text makes the kind not qualify as eligible and nothing says why.
+    schema = dict(CLOSED_ROOT, **{"x-free-text": True})
+    assert _report_pairs(schema) == ([], [""])
+    r = check_kind(schema)
+    assert r["clean"] is True and r["qualifies_eligible"] is False
+    nested = {"type": "object", "additionalProperties": False, "properties": {"n": {"type": "integer", "x-free-text": True}}}
+    assert _report_pairs(nested) == ([], ["/properties/n"])
+    # an array marked free text is still held to its own bound
+    arr = {"type": "array", "x-free-text": True}
+    assert _report_pairs(arr) == ([("array_no_max_items", "")], [""])
