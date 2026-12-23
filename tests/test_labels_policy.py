@@ -126,6 +126,12 @@ CASES = [
         "declaration_unowned",
     ),
     (
+        "declared_at_non_ascii_seconds",
+        lambda: mut(setv("declared_at", "2026-12-02T04:10:1\u0660Z")),
+        "policy.declared_at",
+        "declaration_unowned",
+    ),
+    (
         "declared_at_non_ascii_fraction",
         lambda: mut(setv("declared_at", "2026-12-02T04:10:00.\u0665Z")),
         "policy.declared_at",

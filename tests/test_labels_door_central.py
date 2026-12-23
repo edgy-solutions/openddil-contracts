@@ -454,8 +454,13 @@ def test_declared_at_leap_second_is_malformed(caplog):
 
 @pytest.mark.parametrize(
     "at",
-    ["\u0662\u0660\u0662\u0666-01-01T00:00:00Z", "2026-01-01T1\u0662:00:00Z", "2026-01-01T00:00:00.\u0665Z"],
-    ids=["date_digits", "time_digits", "fraction_digits"],
+    [
+        "\u0662\u0660\u0662\u0666-01-01T00:00:00Z",
+        "2026-01-01T1\u0662:00:00Z",
+        "2026-01-01T00:00:1\u0660Z",
+        "2026-01-01T00:00:00.\u0665Z",
+    ],
+    ids=["date_digits", "time_digits", "seconds_digits", "fraction_digits"],
 )
 def test_declared_at_non_ascii_digits_is_malformed(caplog, at):
     # Arabic-Indic digits are not an ISO timestamp, though \d and strptime
