@@ -19,17 +19,54 @@ loss_ratio = lost / (received + lost) over the most recent loss_window decided
 seqs (received or lost; in-flight ones are excluded), ordered by boot (in the
 order of each boot's first arrival), then by seq. It is None when fewer than
 loss_window seqs are decided, or when only older-sender arrivals were seen. It
-is never 0 by default.
+is never 0 by default. The tally does not walk the seq range: it works from the
+stored seqs and counts each run of missing seqs by subtraction, so one large
+jump in seq costs the same as a small one.
 
 Memory: received seqs older than the loss_window-th most recent received seq
 can never fall in the window (the window takes the most recent decided seqs,
 and that many received ones already sit above them), so they are dropped. The
 stored seqs stay at about loss_window. received, lost and in_flight in a tally
 count what is retained, which covers at least the window.
+
+The ids of removed boots are remembered so that a late arrival from one reads
+as OLDER_SENDER. Only the last 1024 removed ids are kept. A boot removed longer
+ago than that is forgotten, and a late arrival from it is stored as a new boot:
+it takes one place in the window until a boot after it fills the window.
+
+Both bounds are counts, not bytes: about loss_window seqs, about that many
+live boot ids at most, and 1024 removed ones. A boot_id is kept as the sender
+gave it. Neither observe nor the heartbeat message limits its length, so the
+bytes held are those counts times the length of the ids a sender sends.
+
+GapTracker.observe returns one string per arrival, saying what the rule did
+with it, so a receiver can count each case:
+
+  UNSEQUENCED     the seq is malformed or zero, or the boot_id is empty;
+                  saw_unsequenced is set and nothing is stored.
+  OLDER_SENDER    the boot_id belongs to a boot already dropped; nothing is
+                  stored.
+  DUPLICATE       the seq is already held for that boot; nothing changes.
+  OUTSIDE_WINDOW  the seq was stored and pruning removed it in the same call
+                  (it lies below the retained window); it is not held when
+                  observe returns. A seq of a boot that was removed whole is
+                  OLDER_SENDER, never this.
+                  A re-sent seq that was already pruned counts here, not as
+                  DUPLICATE, so duplicates are undercounted once pruning has
+                  started.
+  STORED          the seq is held when observe returns.
 """
 
 from collections import deque
 from dataclasses import dataclass
+
+_MAX_SEQ = 2**64 - 1
+
+UNSEQUENCED = "unsequenced"
+OLDER_SENDER = "older_sender"
+DUPLICATE = "duplicate"
+OUTSIDE_WINDOW = "outside_window"
+STORED = "stored"
 
 
 @dataclass(frozen=True)
@@ -57,17 +94,28 @@ class GapTracker:
     def stored_seqs(self) -> int:
         return sum(len(b) for b in self._boots.values())
 
-    def observe(self, seq: int, boot_id: str, bridge_lag: int, arrived_at_s: float) -> None:
-        if seq == 0 or boot_id == "":
+    def observe(self, seq: int, boot_id: str, bridge_lag: int, arrived_at_s: float) -> str:
+        # seq is uint64 on the wire; anything else (bool included) is malformed
+        # and is treated like an unsequenced arrival.
+        if (
+            not isinstance(seq, int)
+            or isinstance(seq, bool)
+            or not 0 <= seq <= _MAX_SEQ
+            or seq == 0
+            or boot_id == ""
+        ):
             self.saw_unsequenced = True
-            return
+            return UNSEQUENCED
         if boot_id in self._dropped:
-            return
+            return OLDER_SENDER
         seqs = self._boots.setdefault(boot_id, {})
         if seq in seqs:
-            return
+            return DUPLICATE
         seqs[seq] = (arrived_at_s, bridge_lag)
         self._prune()
+        if seq in self._boots.get(boot_id, ()):
+            return STORED
+        return OUTSIDE_WINDOW
 
     def _prune(self) -> None:
         # Walk received seqs newest-first to find the loss_window-th.
@@ -95,21 +143,33 @@ class GapTracker:
 
     def tally(self, now_s: float) -> GapTally:
         received = lost = in_flight = 0
-        decided: list[bool] = []  # True = received, False = lost; in boot, seq order
+        # Decided entries as (is_received, count) runs, in boot then seq order.
+        runs: list[tuple[bool, int]] = []
         for seqs in self._boots.values():
-            lo, hi = min(seqs), max(seqs)
+            ordered = sorted(seqs)
             limit = self._qualifying_max(seqs, now_s)
-            for s in range(lo, hi + 1):
-                if s in seqs:
-                    received += 1
-                    decided.append(True)
-                elif s < limit:
-                    lost += 1
-                    decided.append(False)
-                else:
-                    in_flight += 1
+            received += len(ordered)
+            runs.append((True, 1))
+            for prev, cur in zip(ordered, ordered[1:]):
+                missing = cur - prev - 1
+                if missing:
+                    # Missing seqs are prev+1 .. cur-1; those below limit are lost.
+                    gap_lost = max(0, min(cur, limit) - prev - 1)
+                    lost += gap_lost
+                    in_flight += missing - gap_lost
+                    if gap_lost:
+                        runs.append((False, gap_lost))
+                runs.append((True, 1))
         ratio = None
-        if len(decided) >= self._window > 0:
-            recent = decided[-self._window:]
-            ratio = recent.count(False) / len(recent)
+        if received + lost >= self._window > 0:
+            need = self._window
+            window_lost = 0
+            for is_received, count in reversed(runs):
+                take = min(count, need)
+                if not is_received:
+                    window_lost += take
+                need -= take
+                if need == 0:
+                    break
+            ratio = window_lost / self._window
         return GapTally(received, lost, in_flight, ratio)
