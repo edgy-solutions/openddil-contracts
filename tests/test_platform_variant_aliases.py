@@ -98,6 +98,13 @@ FAULTS = [
     ),
     ("section_is_none", {"dis": [], "adsb": None}, "adsb"),
     ("section_is_mapping", {"dis": [], "adsb": {"native": "F16", "canonical": "F-16C"}}, "adsb"),
+    ("entry_is_a_string", {"dis": ["F16"]}, "dis"),
+    ("entry_is_a_list", {"dis": [["F16", "F-16C"]]}, "dis"),
+    ("entry_is_none", {"dis": [None]}, "dis"),
+    ("native_is_an_int", {"dis": [{"native": 16, "canonical": "F-16C"}]}, "dis"),
+    ("native_is_a_list", {"dis": [{"native": ["F16"], "canonical": "F-16C"}]}, "dis"),
+    ("missing_canonical", {"dis": [{"native": "F16"}]}, "dis"),
+    ("canonical_is_none", {"dis": [{"native": "F16", "canonical": None}]}, "dis"),
 ]
 
 
