@@ -94,6 +94,82 @@ def _holder_accepts(p, k, role, in_new, new, in_old, old, stewards):
     return bool(removed) and removed <= set(stewards.get(k, []))
 
 
+def newest_declaring(held, name):
+    """The newest held policy that declares the dimension `name`, or None.
+
+    Newest means the latest declared_at read as a time, not as text; a tie goes
+    to the larger policy id. Returns None when no held policy declares the
+    name, when `held` is not a mapping, and on any other error. Never raises.
+    """
+    try:
+        return _declaring(held, name)
+    except Exception:
+        return None
+
+
+def declared_dimensions(held):
+    """A sorted tuple of every dimension name any held policy declares, `nation` excepted.
+
+    Returns () when `held` is not a mapping and on any error. Never raises.
+    """
+    try:
+        names = {d.name for p in held.values() for d in p.declaration.dimensions}
+        names.discard("nation")
+        return tuple(sorted(names))
+    except Exception:
+        return ()
+
+
+def central_dimensions(held, active_id, role):
+    """A sorted tuple of the dimensions, `nation` excepted, for which `role` is central.
+
+    Asked with no request in hand. For each dimension some held policy
+    declares, the judges are the newest held policy that declares it and, when
+    the active policy (held[active_id]) declares it too, the active policy as
+    well. The role is central for the dimension when it is named in the
+    widen_roles of that dimension in every judge. holder_widen_roles play no
+    part: a holder role is not central.
+
+    Returns () when `held` is not a mapping, when `active_id` is not in `held`,
+    when `role` is not a non-empty string, and on any error. Never raises.
+
+    How this differs from the door's own answer for a request: the door judges
+    a dimension by the policy it chose for the request and by the active
+    policy. Where the active policy declares the dimension and a newer held
+    policy declares it too, the door asks the active policy alone, while this
+    function asks both. This function is never the more permissive of the two.
+    """
+    try:
+        if not isinstance(held, Mapping) or active_id not in held:
+            return ()
+        if not isinstance(role, str) or not role:
+            return ()
+        active = held[active_id]
+        out = []
+        for name in declared_dimensions(held):
+            judges = [_declaring(held, name)]
+            if active.declaration.get(name) is not None and active is not judges[0]:
+                judges.append(active)
+            if all(role in p.widen_roles.get(name, ()) for p in judges):
+                out.append(name)
+        return tuple(sorted(out))
+    except Exception:
+        return ()
+
+
+def is_central(held, active_id, role):
+    """True only when the held policies declare some dimension besides `nation`
+    and `role` is central for every one of them (central_dimensions equals
+    declared_dimensions). False otherwise, including when no dimension but
+    `nation` is declared. Never raises.
+    """
+    try:
+        declared = declared_dimensions(held)
+        return bool(declared) and central_dimensions(held, active_id, role) == declared
+    except Exception:
+        return False
+
+
 def check_dims(dims, held, active_id, *, stored, role, stewards):
     """DoorAccepted or DoorRefused. Never raises."""
     try:
