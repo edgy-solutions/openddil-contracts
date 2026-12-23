@@ -111,3 +111,5 @@ gen/
 | [`llms.txt`](llms.txt) | Structured project summary for LLM discovery |
 | [`.cursorrules`](.cursorrules) | Protobuf coding style and conventions |
 | [`AGENTS.md`](AGENTS.md) | AI agent safety guidelines for schema evolution |
+
+The CI workflow `SBOM` (`.github/workflows/sbom.yml`) generates a CycloneDX JSON software bill of materials for the source tree on every pull request and on pushes to the default branch. Download it from the run's artifacts as `sbom-source.cdx.json`.
