@@ -3443,7 +3443,7 @@ heading, where nothing can be split. Verified by diffing: the change is
 | ID | Subject | Status |
 |---|---|---|
 | AE-1 | ADR-0011 claimed work-order generation | fixed 2026-08-12 |
-| AE-2 | Machine advisories ship with no provenance | open |
+| AE-2 | Machine advisories ship with no provenance | fixed 2026-08-15 |
 | AE-3 | Supply-only — no demand model | open |
 | AE-4 | Horizon exists; uncertainty band does not | open |
 | AE-5 | GD-10 is a prerequisite here too | open |
