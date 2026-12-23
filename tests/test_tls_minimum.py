@@ -215,7 +215,7 @@ def test_site_check_ontology_siso_fetch(monkeypatch):
 
 
 def test_site_restate_subscriptions_inline_context(monkeypatch):
-    sys.path.insert(0, str(ROOT))
+    monkeypatch.syspath_prepend(str(ROOT))
     import bootstrap.restate_subscriptions as rs
     seen = _capture(monkeypatch)
     rs._http_request("GET", "https://restate/x")
