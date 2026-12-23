@@ -62,9 +62,12 @@ Connect 4.91.0.
 - **Metrics.** The relay-stall probe and the chart's render check read `input_received` and `output_sent` from the
   relay's `:4195/metrics`. Read from the pinned image on 23 December 2026, with a config that passes 30 messages:
   both names are served, each with the labels `label` and `path` (`path="root.input"`, `path="root.output"`), and
-  both read 30. So the probe and the check are unchanged.
+  both read 30. So the probe and the check are unchanged. The kept test (next point) asserts part of that: both names
+  are served, each carries a `label` and a `path` label, and each count is above 0. The two `path` values and "both
+  read 30" were seen once, by hand; no test asserts them.
 - **How the image was run, and where the run is kept.** Both runs used the image by its pinned digest, in a container
-  with no network and no published port, with nothing pulled, on one machine, while no other test ran on it. The config
+  with no network and no published port, on one machine, while no other test ran on it. The image was already on
+  that machine, so those two runs pulled nothing; the test pulls the image by its digest where it is not held. The config
   generates a message every 200 ms and drops it. The metrics were read inside the container, from `127.0.0.1:4195`,
   with the image's own `wget`. The same run is a test in the chart draft:
   `scripts/tests/test_relay_image_run.sh` on openddil-helm's `chore/connect-to-bento`, which reads the image from
