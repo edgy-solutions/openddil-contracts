@@ -283,3 +283,31 @@ def test_observe_outcomes_leave_vector_tallies_unchanged(case):
     assert got.in_flight == exp["in_flight"]
     if "received" in exp:
         assert got.received == exp["received"]
+
+
+def test_arrival_of_fully_pruned_boot_is_older_sender_and_not_stored():
+    t = GapTracker(15.0, 2)
+    for seq in (1, 2):
+        assert t.observe(seq, "A", 0, float(seq)) == STORED
+    for seq in (1, 2):
+        assert t.observe(seq, "B", 0, 10.0 + seq) == STORED
+    before = t.tally(100.0)
+    # Every seq of boot A was pruned; a late seq of A is refused outright.
+    assert t.observe(2, "A", 0, 20.0) == OLDER_SENDER
+    assert t.observe(9, "A", 0, 21.0) == OLDER_SENDER
+    assert t.stored_seqs == 2
+    assert t.tally(100.0) == before
+    assert before == GapTally(received=2, lost=0, in_flight=0, loss_ratio=0.0)
+
+
+def test_pruned_seq_arriving_twice_is_outside_window_each_time():
+    t = GapTracker(15.0, 2)
+    for seq in (5, 6, 7):
+        assert t.observe(seq, "A", 0, float(seq)) == STORED
+    # Seq 5 was stored, then pruned when 7 arrived (6 and 7 remain).
+    before = t.tally(100.0)
+    assert t.observe(5, "A", 0, 20.0) == OUTSIDE_WINDOW
+    assert t.observe(5, "A", 0, 21.0) == OUTSIDE_WINDOW  # not DUPLICATE: it is not held
+    assert t.stored_seqs == 2
+    assert t.tally(100.0) == before
+    assert before == GapTally(received=2, lost=0, in_flight=0, loss_ratio=0.0)

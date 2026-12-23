@@ -40,6 +40,9 @@ with it, so a receiver can count each case:
   OUTSIDE_WINDOW  the seq was stored and pruning removed it in the same call
                   (it lies below the retained window, or its whole boot was
                   removed); it is not held when observe returns.
+                  A re-sent seq that was already pruned counts here, not as
+                  DUPLICATE, so duplicates are undercounted once pruning has
+                  started.
   STORED          the seq is held when observe returns.
 """
 
