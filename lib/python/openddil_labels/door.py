@@ -102,6 +102,11 @@ def _policy_usable(p):
         return False
     if not isinstance(p.declared_at, str) or not _AT_RE.fullmatch(p.declared_at):
         return False
+    try:
+        # the pattern admits digits that are no date or time, month 13 for one
+        _time_of(p)
+    except ValueError:
+        return False
     if not isinstance(p.policy_id, str) or not isinstance(p.widen_roles, Mapping):
         return False
     return all(

@@ -287,8 +287,8 @@ def test_a_fault_in_a_helper_surfaces(monkeypatch, target, exc):
         newest_declaring(held, DRH)
 
 
-def _bad_at():
-    return {A: dataclasses.replace(make(A, EARLY), declared_at="not-a-time")}
+def _bad_at(at="not-a-time"):
+    return {A: dataclasses.replace(make(A, EARLY), declared_at=at)}
 
 
 def _bare_roles():
@@ -301,6 +301,8 @@ HELD_CASES = [
     ("abc", "held_not_mapping"),
     ({A: object()}, "policy_malformed"),
     (_bad_at(), "policy_malformed"),
+    (_bad_at("2026-13-45T00:00:00Z"), "policy_malformed"),
+    (_bad_at("2026-12-02T25:61:61Z"), "policy_malformed"),
     (_bare_roles(), "policy_malformed"),
 ]
 
