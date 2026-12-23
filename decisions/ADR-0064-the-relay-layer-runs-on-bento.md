@@ -2,11 +2,12 @@
 
 ## Status
 
-**PROPOSED 2026-12-22.** The project owner ordered the drafts built on 18 December 2026, after a test, on 17 December, of
-every Bloblang mapping under Bento. The move itself, merging the drafts and rolling them, has not been ruled. The code
+**PROPOSED 2026-12-22.** The project owner chose the direction on 18 December 2026, after a test, on 17 December, of
+every Bloblang mapping under Bento, and the drafts were built that night. The steps are not ordered: merging the drafts
+and rolling them are not yet scheduled. The swap rolls after activation, on the owner's own word for it. The code
 changes are drafts in openddil-helm, openddil-demo and openddil-customer-bundle-example, and none has merged. This record
-becomes accepted when the owner rules for the move, the drafts merge, and a one-edge lab trial compares consumer lag and
-the relay metrics against Redpanda Connect.
+becomes accepted when the drafts merge, the owner gives the word to roll, and a one-edge lab trial compares consumer lag
+and the relay metrics against Redpanda Connect.
 **Supersedes, in part:** the engine named in ADR-0010 (§Decision, "Redpanda Connect Bloblang transforms"). The rest of
 ADR-0010 stands: one intake per feed, one common Silver shape, and protocol quirks kept inside the intake.
 **Read at:** the draft branches and the two release binaries, 17 to 22 December 2026, and the pinned image, run on
@@ -116,7 +117,8 @@ Going back to Redpanda Connect is a chart rollback plus an image pin, and it sta
 
 ## Not decided here
 
-- **Whether and when the move happens.** The drafts exist; the owner has not ruled on merging or rolling them (see Status).
+- **When the steps happen.** The direction is chosen; the order of merging and rolling is not, and the roll waits for
+  activation and the owner's word (see Status).
 - **Who removes the telemetry flag.** A separate open chart change adds `--disable-telemetry` to the relay containers for
   Connect. Under Bento no relay may pass it (see Consequences). Which change drops it is open: the Bento chart change, the
   change that adds it, or a lab test that fails on it. Until that is settled, the two chart changes must not both merge
