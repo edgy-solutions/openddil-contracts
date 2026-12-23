@@ -64,10 +64,10 @@ REPO one of the eight openddil repositories, or a relative link to a file here.
 <!-- evidence-index:hand:begin -->
 | ID | Form | What was verified | When | Version | Site | Where |
 |---|---|---|---|---|---|---|
-| EV-01 | executed procedure | Deploy package for chart 0.1.58, run on a lab cluster, each prediction measured against the deployed release | 2026-09-26 | chart 0.1.58 | not stated | `openddil-helm:scripts/DEPLOY-PACKAGE-chart-0.1.58.md` |
+| EV-01 | executed procedure | Deploy package for chart 0.1.58 (superseded as the procedure by the 0.1.68 package; kept for its measurements), run on a lab cluster, each prediction measured against the deployed release | 2026-09-26 | chart 0.1.58 | not stated | `openddil-helm:scripts/DEPLOY-PACKAGE-chart-0.1.58.md` |
 | EV-02 | executed procedure | Aggregate residue cleanup on a lab cluster, predicted first, with a before-and-after result table | 2026-09-26 | not stated | not stated | `openddil-helm:scripts/RESULT-2026-09-26-residue-cleanup.md` |
 | EV-03 | finding document | The pinned Topaz image digest is the build tagged 0.33.16, read from the registry | 2026-09-25 | not stated | n/a | `openddil-helm:scripts/EVIDENCE-2026-09-25-topaz-digest.md` |
-| EV-04 | executed procedure | First deploy of the tier node to a real cluster, and the chart fix each failing rung needed | 2026-08-08 | not stated | not stated | `openddil-helm:PILOT-RUNBOOK.md` |
+| EV-04 | executed procedure | First deploy of the tier node to a real cluster, as the runbook records it, and the chart fix each failing rung needed | 2026-08-08 | not stated | not stated | `openddil-helm:PILOT-RUNBOOK.md` |
 | EV-05 | measured pair | Buffer monitor before and after its fix on a real cluster, against broker-confirmed lag (ADR-0036 section 6) | 2026-08-11 | not stated | not stated | [ADR-0036-failure-detectability-and-degraded-mode.md](ADR-0036-failure-detectability-and-degraded-mode.md) |
 | EV-06 | test run | Linter findings in the schema migrations applied before the migration lint job, recorded rather than silenced | 2026-11-16 | not stated | n/a | `openddil-stack:schema/LINT-BASELINE.md` |
 <!-- evidence-index:hand:end -->
