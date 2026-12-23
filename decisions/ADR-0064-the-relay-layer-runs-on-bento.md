@@ -3,7 +3,7 @@
 ## Status
 
 **PROPOSED 2026-12-22.** The project owner chose the direction on 18 December 2026, after a test, on 17 December, of
-every Bloblang mapping under Bento, and the drafts were built that night. The steps are not ordered: merging the drafts
+every Bloblang mapping under Bento. The steps are not ordered: merging the drafts
 and rolling them are not yet scheduled. The swap rolls after activation, on the owner's own word for it. The code
 changes are drafts in openddil-helm, openddil-demo and openddil-customer-bundle-example, and none has merged. This record
 becomes accepted when the drafts merge, the owner gives the word to roll, and a one-edge lab trial compares consumer lag
