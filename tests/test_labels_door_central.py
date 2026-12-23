@@ -451,9 +451,14 @@ def test_declared_at_leap_second_is_malformed(caplog):
     _one(caplog, "newest_declaring", "policy_malformed")
 
 
-def test_known_gap_declared_at_non_ascii_digits_accepted():
-    # KNOWN GAP: Arabic-Indic digits are not an ISO timestamp; this should be
-    # malformed (None, one policy_malformed line). Today _AT_RE's \d matches
-    # them and strptime accepts them, so the policy is taken as usable.
-    held = _bad_at("\u0662\u0660\u0662\u0666-01-01T00:00:00Z")
-    assert newest_declaring(held, DRH) is held[A]
+@pytest.mark.parametrize(
+    "at",
+    ["\u0662\u0660\u0662\u0666-01-01T00:00:00Z", "2026-01-01T00:00:00.\u0665Z"],
+    ids=["date_digits", "fraction_digits"],
+)
+def test_declared_at_non_ascii_digits_is_malformed(caplog, at):
+    # Arabic-Indic digits are not an ISO timestamp, though \d and strptime
+    # both accept them.
+    caplog.set_level(logging.WARNING, logger=LOGGER)
+    assert newest_declaring(_bad_at(at), DRH) is None
+    _one(caplog, "newest_declaring", "policy_malformed")

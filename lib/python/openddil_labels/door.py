@@ -2,7 +2,13 @@
 
 Admission of the declared dims against the held policies, and the widening
 rule: a change that can widen an audience needs a role the policy names for
-that dimension. Never raises, and no refusal carries a value.
+that dimension. No refusal carries a value.
+
+The door checks (check_dims, check_site_dims, check_site_withdrawal) never
+raise: an error inside one gives a refusal. The read helpers
+(newest_declaring, declared_dimensions, central_dimensions, is_central) give
+a safe answer with one warning line for malformed input, but an error inside
+one is not caught.
 """
 
 import datetime
