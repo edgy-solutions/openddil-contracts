@@ -23,7 +23,8 @@ INDEX = ROOT / "scripts" / "check-decision-indexes.sh"
 WF = ROOT / ".github" / "workflows" / "decision-indexes.yml"
 BASH = os.environ.get("OPENDDIL_BASH") or shutil.which("bash")
 HAND_END = "<!-- evidence-index:hand:end -->"
-GOOD = "| EV-01 | test run | the thing ran | 2026-11-01 | abc1234 | `openddil-helm:tests/x.sh` |"
+FLEET_END = "<!-- evidence-index:fleet:end -->"
+GOOD = "| EV-01 | test run | the thing ran | 2026-11-01 | abc1234 | not stated | `openddil-helm:tests/x.sh` |"
 
 
 def tree(tmp_path):
@@ -49,6 +50,24 @@ def add_rows(root, *rows):
                  encoding="utf-8")
 
 
+def add_fleet(root, *rows):
+    p = idx(root)
+    p.write_text(p.read_text(encoding="utf-8").replace(FLEET_END, "\n".join(rows) + "\n" + FLEET_END),
+                 encoding="utf-8")
+
+
+def ev(n, form="executed procedure", site="not stated"):
+    return f"| EV-{n:02d} | {form} | w | 2026-11-01 | abc1234 | {site} | `openddil-helm:a` |"
+
+
+def fc(i="FC-01", claim="all sites run it", sites="edge-a, edge-b", rests="EV-07, EV-08"):
+    return f"| {i} | {claim} | {sites} | {rests} |"
+
+
+def two_sites(t):
+    add_rows(t, ev(7, site="edge-a"), ev(8, site="edge-b"))
+
+
 def doc(root, name, body):
     (root / "decisions" / name).write_text(body, encoding="utf-8")
 
@@ -61,6 +80,7 @@ def test_the_real_tree_passes_check():
     r = subprocess.run([sys.executable, "-B", str(SCRIPT), "--check"], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
     assert "27 generated row(s)" in r.stdout
+    assert "0 fleet row(s)" in r.stdout
 
 
 def test_the_real_tree_passes_the_index_script():
@@ -131,14 +151,14 @@ def test_a_pipe_in_a_title_is_escaped(tmp_path):
 
 
 BAD = {
-    "bad ID": ("| EV-1 | test run | w | 2026-11-01 | abc1234 | `openddil-helm:a` |", "ID"),
-    "bad form": ("| EV-01 | vibes | w | 2026-11-01 | abc1234 | `openddil-helm:a` |", "Form"),
-    "bad date": ("| EV-01 | test run | w | 2026-1-01 | abc1234 | `openddil-helm:a` |", "When"),
-    "bad version": ("| EV-01 | test run | w | 2026-11-01 | v1 | `openddil-helm:a` |", "Version"),
-    "unknown repo": ("| EV-01 | test run | w | 2026-11-01 | abc1234 | `openddil-nope:a` |", "Where"),
-    "missing link": ("| EV-01 | test run | w | 2026-11-01 | abc1234 | [x](NOPE.md) |", "does not exist"),
-    "long what": (f"| EV-01 | test run | {'w' * 201} | 2026-11-01 | abc1234 | `openddil-helm:a` |", "201 characters"),
-    "cell count": ("| EV-01 | test run | w | 2026-11-01 | abc1234 |", "5 cells"),
+    "bad ID": ("| EV-1 | test run | w | 2026-11-01 | abc1234 | not stated | `openddil-helm:a` |", "ID"),
+    "bad form": ("| EV-01 | vibes | w | 2026-11-01 | abc1234 | not stated | `openddil-helm:a` |", "Form"),
+    "bad date": ("| EV-01 | test run | w | 2026-1-01 | abc1234 | not stated | `openddil-helm:a` |", "When"),
+    "bad version": ("| EV-01 | test run | w | 2026-11-01 | v1 | not stated | `openddil-helm:a` |", "Version"),
+    "unknown repo": ("| EV-01 | test run | w | 2026-11-01 | abc1234 | not stated | `openddil-nope:a` |", "Where"),
+    "missing link": ("| EV-01 | test run | w | 2026-11-01 | abc1234 | not stated | [x](NOPE.md) |", "does not exist"),
+    "long what": (f"| EV-01 | test run | {'w' * 201} | 2026-11-01 | abc1234 | not stated | `openddil-helm:a` |", "201 characters"),
+    "cell count": ("| EV-01 | test run | w | 2026-11-01 | abc1234 | not stated |", "6 cells"),
 }
 
 
@@ -172,14 +192,14 @@ def test_a_good_hand_row_of_each_form_passes(tmp_path):
     t = tree(tmp_path)
     add_rows(
         t,
-        "| EV-01 | finding document | a | 2026-11-01 | abc1234 | `openddil-contracts:decisions/x.md` |",
-        "| EV-02 | executed procedure | b | 2026-11-02 | chart 1.2.3 | `openddil-helm:docs/p.md` |",
-        "| EV-003 | test run | c | 2026-11-03 | not stated | [R](README.md) |",
-        "| EV-04 | measured pair | d | 2026-11-04 | " + "a" * 40 + " | `openddil-stack:m` |",
+        "| EV-11 | finding document | a | 2026-11-01 | abc1234 | not stated | `openddil-contracts:decisions/x.md` |",
+        "| EV-12 | executed procedure | b | 2026-11-02 | chart 1.2.3 | not stated | `openddil-helm:docs/p.md` |",
+        "| EV-013 | test run | c | 2026-11-03 | not stated | not stated | [R](README.md) |",
+        "| EV-14 | measured pair | d | 2026-11-04 | " + "a" * 40 + " | not stated | `openddil-stack:m` |",
     )
     r = run(t, "--check")
     assert r.returncode == 0, r.stdout
-    assert "4 hand row(s)" in r.stdout
+    assert "10 hand row(s)" in r.stdout
 
 
 @pytest.mark.parametrize("marker", ["<!-- evidence-index:generated:begin -->", HAND_END])
@@ -225,3 +245,150 @@ def test_the_workflow_path_lists_name_both_new_files_and_the_pytest_step_runs_th
     pytest_runs = [s["run"] for s in steps if "pytest -q" in s.get("run", "")]
     assert any("tests/test_evidence_index.py" in r and "tests/test_iagent_citation_pins.py" in r
                for r in pytest_runs)
+
+
+# ---- the Site column and the fleet-claims table (ADR-0037 VE-5) ----
+
+def test_a_fleet_claim_over_two_sites_with_one_record_fails_and_names_the_missing_site(tmp_path):
+    t = tree(tmp_path)
+    add_rows(t, ev(7, site="edge-a"), ev(8, site="edge-a"))
+    add_fleet(t, fc())
+    r = run(t, "--check")
+    assert r.returncode == 1, r.stdout
+    assert "FC-01: site edge-b has no record of its own among EV-07, EV-08" in r.stdout
+
+
+def test_a_fleet_claim_over_two_sites_each_with_its_own_record_passes(tmp_path):
+    t = tree(tmp_path)
+    two_sites(t)
+    add_fleet(t, fc())
+    r = run(t, "--check")
+    assert r.returncode == 0, r.stdout
+    assert "1 fleet row(s)" in r.stdout
+
+
+def test_a_fleet_claim_whose_only_record_for_a_site_is_not_stated_fails(tmp_path):
+    t = tree(tmp_path)
+    add_rows(t, ev(7, site="edge-a"), ev(8, site="not stated"))
+    add_fleet(t, fc())
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "FC-01: site edge-b has no record" in r.stdout
+
+
+def test_one_sites_record_listed_for_another_site_fails(tmp_path):
+    t = tree(tmp_path)
+    add_rows(t, ev(7, site="edge-a"))
+    add_fleet(t, fc(sites="edge-b", rests="EV-07"))
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "FC-01: site edge-b has no record of its own among EV-07" in r.stdout
+
+
+def test_a_record_for_a_site_outside_rests_on_does_not_count(tmp_path):
+    t = tree(tmp_path)
+    two_sites(t)
+    add_fleet(t, fc(rests="EV-07"))
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "site edge-b" in r.stdout
+
+
+def test_every_failing_site_is_reported(tmp_path):
+    t = tree(tmp_path)
+    add_rows(t, ev(7))
+    add_fleet(t, fc(sites="edge-a, edge-b", rests="EV-07"))
+    r = run(t, "--check")
+    assert "site edge-a" in r.stdout and "site edge-b" in r.stdout
+
+
+SITE_BAD = {
+    "uppercase": (ev(90, site="Edge-A"), "Site"),
+    "leading digit": (ev(90, site="1edge"), "Site"),
+    "too long": (ev(90, site="a" * 64), "Site"),
+    "empty": (ev(90, site=""), "Site"),
+    "n/a on executed procedure": (ev(90, "executed procedure", "n/a"), "'n/a' is allowed only"),
+    "n/a on measured pair": (ev(90, "measured pair", "n/a"), "'n/a' is allowed only"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(SITE_BAD))
+def test_each_site_rule_refuses_its_defect(tmp_path, name):
+    row, needle = SITE_BAD[name]
+    t = tree(tmp_path)
+    add_rows(t, row)
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert needle in r.stdout
+
+
+@pytest.mark.parametrize("form,site", [
+    ("finding document", "n/a"), ("test run", "n/a"), ("finding document", "edge-a"),
+    ("executed procedure", "edge-a"), ("executed procedure", "not stated"),
+    ("measured pair", "a"), ("measured pair", "a" * 63), ("test run", "not stated"),
+])
+def test_each_site_rule_passes_its_allowed_value(tmp_path, form, site):
+    t = tree(tmp_path)
+    add_rows(t, ev(90, form, site))
+    r = run(t, "--check")
+    assert r.returncode == 0, r.stdout
+
+
+FLEET_BAD = {
+    "bad ID": (fc(i="FC-1"), "ID"),
+    "empty sites": (fc(sites=""), "Sites is empty"),
+    "duplicate site": (fc(sites="edge-a, edge-a", rests="EV-07"), "listed twice"),
+    "bad site id": (fc(sites="Edge-A", rests="EV-07"), "not a site id"),
+    "long claim": (fc(claim="c" * 201), "201 characters"),
+    "empty claim": (fc(claim=""), "Claim is empty"),
+    "empty rests on": (fc(rests=""), "Rests on is empty"),
+    "unknown EV": (fc(rests="EV-07, EV-99"), "EV-99, which is not in the hand table"),
+    "cell count": ("| FC-01 | c | edge-a |", "3 cells"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(FLEET_BAD))
+def test_each_fleet_shape_rule_refuses_its_defect(tmp_path, name):
+    row, needle = FLEET_BAD[name]
+    t = tree(tmp_path)
+    two_sites(t)
+    add_fleet(t, row)
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert needle in r.stdout
+
+
+def test_a_duplicate_fleet_id_is_refused(tmp_path):
+    t = tree(tmp_path)
+    two_sites(t)
+    add_fleet(t, fc(), fc())
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "FC-01: ID FC-01 is duplicated" in r.stdout
+
+
+@pytest.mark.parametrize("which", ["begin", "end"])
+def test_a_missing_fleet_marker_fails(tmp_path, which):
+    t = tree(tmp_path)
+    p = idx(t)
+    p.write_text(p.read_text(encoding="utf-8").replace(f"<!-- evidence-index:fleet:{which} -->\n", ""),
+                 encoding="utf-8")
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "fleet markers" in r.stdout
+
+
+def test_a_duplicated_fleet_marker_fails(tmp_path):
+    t = tree(tmp_path)
+    add_fleet(t, FLEET_END)
+    r = run(t, "--check")
+    assert r.returncode == 1
+    assert "fleet markers" in r.stdout
+
+
+def test_a_fleet_failure_and_a_hand_failure_are_both_reported(tmp_path):
+    t = tree(tmp_path)
+    add_rows(t, BAD["bad date"][0])
+    add_fleet(t, fc(rests="EV-99"))
+    r = run(t, "--check")
+    assert "When" in r.stdout and "EV-99" in r.stdout

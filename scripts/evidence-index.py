@@ -23,6 +23,7 @@ SEP = "|---|---|---|---|---|---|"
 MARKS = {
     "gen": ("<!-- evidence-index:generated:begin -->", "<!-- evidence-index:generated:end -->"),
     "hand": ("<!-- evidence-index:hand:begin -->", "<!-- evidence-index:hand:end -->"),
+    "fleet": ("<!-- evidence-index:fleet:begin -->", "<!-- evidence-index:fleet:end -->"),
 }
 FORMS = {"finding document", "executed procedure", "test run", "measured pair"}
 REPOS = ("openddil-contracts openddil-helm openddil-demo openddil-cm-service openddil-projector "
@@ -33,6 +34,9 @@ VER_RE = re.compile(r"^([0-9a-f]{7,40}|chart \d+\.\d+\.\d+|not stated)$")
 WHERE_REPO_RE = re.compile(r"^`(" + "|".join(REPOS) + r"):(\S+)`$")
 WHERE_LINK_RE = re.compile(r"^\[[^\]]+\]\(([^)\s]+)\)$")
 MAX_WHAT = 200
+SITE_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
+NO_DEPLOYMENT_FORMS = {"finding document", "test run"}  # may carry Site `n/a`
+FC_RE = re.compile(r"^FC-\d{2,3}$")
 
 
 def generated_rows(decisions):
@@ -71,21 +75,23 @@ def split_row(line):
 
 
 def check_hand(table_lines, decisions):
-    errs, seen = [], set()
+    """Return (errors, {EV id: site}) for the hand table."""
+    errs, seen, sites = [], set(), {}
     rows = [l for l in table_lines if l.strip()]
     for line in rows[2:]:
         label = line.strip()[:60]
         cells = split_row(line)
-        if len(cells) != 6:
-            errs.append(f"hand row has {len(cells)} cells, not 6: {label}")
+        if len(cells) != 7:
+            errs.append(f"hand row has {len(cells)} cells, not 7: {label}")
             continue
-        i, form, what, when, ver, where = cells
+        i, form, what, when, ver, site, where = cells
         bad = []
         if not ID_RE.match(i):
             bad.append(f"ID {i!r} is not EV-NN or EV-NNN")
         elif i in seen:
             bad.append(f"ID {i} is duplicated")
         seen.add(i)
+        sites[i] = site
         if form not in FORMS:
             bad.append(f"Form {form!r} is not one of {sorted(FORMS)}")
         if not what:
@@ -96,6 +102,11 @@ def check_hand(table_lines, decisions):
             bad.append(f"When {when!r} is not YYYY-MM-DD")
         if not VER_RE.match(ver):
             bad.append(f"Version {ver!r} is not a 7-40 hex sha, 'chart X.Y.Z' or 'not stated'")
+        if site == "n/a":
+            if form not in NO_DEPLOYMENT_FORMS:
+                bad.append(f"Site 'n/a' is allowed only for {sorted(NO_DEPLOYMENT_FORMS)}, not {form!r}")
+        elif site != "not stated" and not SITE_RE.match(site):
+            bad.append(f"Site {site!r} is not a site id, 'not stated' or 'n/a'")
         m = WHERE_LINK_RE.match(where)
         if not WHERE_REPO_RE.match(where):
             if not m:
@@ -104,6 +115,55 @@ def check_hand(table_lines, decisions):
                 bad.append(f"Where links to {m.group(1)!r}, which does not exist")
         for b in bad:
             errs.append(f"hand row {i or label}: {b}")
+    return errs, sites
+
+
+def check_fleet(table_lines, sites):
+    """Shape of each fleet row, then the VE-5 rule: every site a fleet claim
+    names needs a record of its own among the records the claim rests on."""
+    errs, seen = [], set()
+    rows = [l for l in table_lines if l.strip()]
+    for line in rows[2:]:
+        label = line.strip()[:60]
+        cells = split_row(line)
+        if len(cells) != 4:
+            errs.append(f"fleet row has {len(cells)} cells, not 4: {label}")
+            continue
+        i, claim, site_cell, rests = cells
+        bad = []
+        if not FC_RE.match(i):
+            bad.append(f"ID {i!r} is not FC-NN or FC-NNN")
+        elif i in seen:
+            bad.append(f"ID {i} is duplicated")
+        seen.add(i)
+        if not claim:
+            bad.append("Claim is empty")
+        elif len(claim) > MAX_WHAT:
+            bad.append(f"Claim is {len(claim)} characters (max {MAX_WHAT})")
+        names = [x.strip() for x in site_cell.split(",")] if site_cell.strip() else []
+        if not names:
+            bad.append("Sites is empty")
+        for n in names:
+            if not SITE_RE.match(n):
+                bad.append(f"Sites entry {n!r} is not a site id")
+        for n in sorted({n for n in names if names.count(n) > 1}):
+            bad.append(f"site {n} is listed twice")
+        evs = [x.strip() for x in rests.split(",")] if rests.strip() else []
+        if not evs:
+            bad.append("Rests on is empty")
+        known = []
+        for e in evs:
+            if not ID_RE.match(e):
+                bad.append(f"Rests on entry {e!r} is not an EV ID")
+            elif e not in sites:
+                bad.append(f"Rests on {e}, which is not in the hand table")
+            else:
+                known.append(e)
+        for n in names:
+            if SITE_RE.match(n) and not any(sites[e] == n for e in known):
+                bad.append(f"site {n} has no record of its own among {', '.join(evs)}")
+        for b in bad:
+            errs.append(f"{i or label}: {b}")
     return errs
 
 
@@ -123,6 +183,7 @@ def main(argv=None):
     lines = index.read_text(encoding="utf-8").split("\n")
     gen = locate(lines, "gen")
     hand = locate(lines, "hand")
+    fleet = locate(lines, "fleet")
     want = generated_rows(decisions)
 
     if a.write:
@@ -143,20 +204,29 @@ def main(argv=None):
             errs.append("the generated section is stale")
             errs.append("\n".join(difflib.unified_diff(have, want, "committed", "generated", lineterm="")))
             errs.append("run: python3 scripts/evidence-index.py --write")
-    nhand = 0
+    nhand = nfleet = 0
+    sites = {}
     if isinstance(hand, str):
         errs.append(hand)
     else:
         table = [l for l in lines[hand[0] + 1:hand[1]] if l.lstrip().startswith("|")]
         nhand = max(len(table) - 2, 0)
-        errs += check_hand(table, decisions)
+        e, sites = check_hand(table, decisions)
+        errs += e
+    if isinstance(fleet, str):
+        errs.append(fleet)
+    else:
+        table = [l for l in lines[fleet[0] + 1:fleet[1]] if l.lstrip().startswith("|")]
+        nfleet = max(len(table) - 2, 0)
+        errs += check_fleet(table, sites)
     if errs:
         print("FAIL: evidence index")
         for e in errs:
             print("  " + e.replace("\n", "\n  "))
         return 1
     print(f"evidence index clean: {len(want) - 2} generated row(s) match decisions/, "
-          f"{nhand} hand row(s) well-formed (shape only; no row is checked for truth)")
+          f"{nhand} hand row(s) and {nfleet} fleet row(s) well-formed "
+          "(shape only; no row is checked for truth)")
     return 0
 
 
