@@ -311,3 +311,45 @@ def test_pruned_seq_arriving_twice_is_outside_window_each_time():
     assert t.stored_seqs == 2
     assert t.tally(100.0) == before
     assert before == GapTally(received=2, lost=0, in_flight=0, loss_ratio=0.0)
+
+
+def _fill_boots(t, count):
+    # Boot i sends seqs 1 and 2. With a window of 2, each boot removes the one before it whole.
+    for i in range(count):
+        for seq in (1, 2):
+            assert t.observe(seq, f"boot-{i}", 0, float(i)) == STORED
+
+
+def test_boot_removed_1024_boots_ago_is_still_an_older_sender():
+    t = GapTracker(15.0, 2)
+    cap = GapTracker._TOMBSTONES
+    assert cap == 1024
+    _fill_boots(t, cap + 1)  # boots 0..1024 seen, so boots 0..1023 were removed: exactly the cap
+    before = t.tally(10000.0)
+    assert t.observe(7, "boot-0", 0, 5000.0) == OLDER_SENDER
+    assert t.observe(7, f"boot-{cap - 1}", 0, 5000.0) == OLDER_SENDER
+    assert t.stored_seqs == 2
+    assert t.tally(10000.0) == before
+
+
+def test_known_gap_boot_removed_more_than_1024_boots_ago_reads_as_a_new_boot():
+    # KNOWN GAP: the tracker remembers the ids of the last 1024 removed boots. One more
+    # removal forgets the oldest id, and a late heartbeat from that boot is then stored
+    # as if it were the newest boot. It should still read as OLDER_SENDER. The cost is
+    # bounded: it takes one place in the loss window until a boot after it fills the
+    # window. Today's behaviour is pinned here.
+    t = GapTracker(15.0, 2)
+    cap = GapTracker._TOMBSTONES
+    _fill_boots(t, cap + 2)  # boots 0..1025 seen, boots 0..1024 removed: one past the cap
+    assert t.observe(7, "boot-1", 0, 5000.0) == OLDER_SENDER  # the oldest id still remembered
+    assert t.observe(7, "boot-0", 0, 5000.0) == STORED  # forgotten: taken for a new boot
+    assert t.stored_seqs == 2  # it pushed one seq of the real newest boot out of the window
+    assert t.tally(10000.0) == GapTally(received=2, lost=0, in_flight=0, loss_ratio=0.0)
+    # The real newest boot goes on; the stray seq keeps its place.
+    assert t.observe(3, f"boot-{cap + 1}", 0, 5001.0) == STORED
+    assert t.stored_seqs == 2
+    # A boot after it fills the window and removes both; the old id is remembered again.
+    for seq in (1, 2):
+        assert t.observe(seq, "boot-next", 0, 5002.0) == STORED
+    assert t.observe(8, "boot-0", 0, 5003.0) == OLDER_SENDER
+    assert t.stored_seqs == 2

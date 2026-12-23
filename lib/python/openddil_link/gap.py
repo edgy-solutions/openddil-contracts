@@ -29,6 +29,11 @@ and that many received ones already sit above them), so they are dropped. The
 stored seqs stay at about loss_window. received, lost and in_flight in a tally
 count what is retained, which covers at least the window.
 
+The ids of removed boots are remembered so that a late arrival from one reads
+as OLDER_SENDER. Only the last 1024 removed ids are kept. A boot removed longer
+ago than that is forgotten, and a late arrival from it is stored as a new boot:
+it takes one place in the window until a boot after it fills the window.
+
 GapTracker.observe returns one string per arrival, saying what the rule did
 with it, so a receiver can count each case:
 
