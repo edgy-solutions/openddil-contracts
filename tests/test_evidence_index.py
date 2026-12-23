@@ -443,6 +443,41 @@ def test_a_name_that_only_contains_a_kind_is_not_refused(tmp_path):
     assert run(t, "--check").returncode == 0
 
 
+@pytest.mark.parametrize("name,reason", [
+    ("AUDIT.md", "followed by a dash"),
+    ("audit_x.md", "upper case"),
+    ("REVIEW2026-01-01-x.md", "followed by a dash"),
+    ("AUDIT-2026-01-01-x.MD", "extension must be .md"),
+    ("BRIEF-2026-01-01-x.markdown", "extension must be .md"),
+], ids=["no_dash_bare", "lower_underscore", "no_dash_digit", "upper_ext", "markdown_ext"])
+def test_a_finding_shaped_name_the_index_would_skip_is_refused(tmp_path, name, reason):
+    t = tree(tmp_path)
+    doc(t, name, "# A finding\n")
+    before = idx(t).read_text(encoding="utf-8")
+    r = run(t, "--check")
+    assert r.returncode != 0
+    assert name in r.stdout and reason in r.stdout
+    assert idx(t).read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("name", ["AUDITORS.md", "Reviewers-guide.md", "older/README.md"],
+                         ids=["longer_word", "longer_word_mixed", "subfolder_not_finding"])
+def test_a_name_that_is_not_finding_shaped_is_accepted(tmp_path, name):
+    t = tree(tmp_path)
+    (t / "decisions" / "older").mkdir()
+    doc(t, name, "# Not a finding document\n")
+    assert run(t, "--check").returncode == 0
+
+
+def test_a_finding_shaped_name_two_folders_deep_is_refused(tmp_path):
+    t = tree(tmp_path)
+    (t / "decisions" / "a" / "b").mkdir(parents=True)
+    doc(t, "a/b/REVIEW-2026-01-01-x.md", "# A review\n")
+    r = run(t, "--check")
+    assert r.returncode != 0
+    assert "a/b/REVIEW-2026-01-01-x.md" in r.stdout and "subfolder" in r.stdout
+
+
 def test_a_non_ascii_digit_date_in_a_finding_name_is_refused_not_indexed(tmp_path):
     t = tree(tmp_path)
     doc(t, "REVIEW-\u0662\u0660\u0662\u0666-12-01-foo.md", "# A review\n")

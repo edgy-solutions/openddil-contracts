@@ -48,24 +48,46 @@ FLEET_HEADER = "| ID | Claim | Sites | Rests on |"
 FLEET_SEP = "|---|---|---|---|"
 
 
-def undated_names(decisions):
-    """Finding-shaped names (kind prefix in any case, .md) that the index would silently skip.
+def finding_kind(name):
+    """The kind a name starts with (as written, any case), or None.
 
-    Only an upper-case kind, a date, directly in decisions/ is indexed. A
-    finding-shaped name with no date, with the kind in lower or mixed case, or
-    in a subfolder is listed here, so it is refused rather than left out.
+    A name is finding-shaped when it starts with a kind and the next character
+    is not a letter, so AUDIT.md and audit_x.md count but AUDITORS.md does not.
+    """
+    for k in KINDS.split("|"):
+        if name[:len(k)].upper() == k and not name[len(k):len(k) + 1].isalpha():
+            return name[:len(k)]
+    return None
+
+
+def undated_names(decisions):
+    """Finding-shaped names that the index would silently skip.
+
+    Only an upper-case kind, a dash, a date, directly in decisions/, with the
+    extension .md, is indexed. A name that starts with a kind (any case, not
+    followed by a letter) and has any of these is refused rather than left
+    out: it sits in a subfolder, its extension is .markdown or .md in another
+    case, the kind is not upper case, no dash follows the kind, or no
+    YYYY-MM-DD date follows. The first of those that fails is the one named.
     """
     errs = []
-    for p in sorted(decisions.rglob("*.md"), key=lambda q: q.relative_to(decisions).as_posix()):
-        if not p.is_file() or not KIND_PREFIX_ANY_CASE_RE.match(p.name):
+    files = [q for q in decisions.rglob("*") if q.is_file()
+             and q.suffix.lower() in (".md", ".markdown")]
+    for p in sorted(files, key=lambda q: q.relative_to(decisions).as_posix()):
+        kind = finding_kind(p.name)
+        if kind is None:
             continue
         rel = p.relative_to(decisions).as_posix()
-        kind = p.name.split("-", 1)[0]
         if p.parent != decisions:
             errs.append(f"{rel}: a finding document sits directly in decisions/, not in a "
                         f"subfolder, or it is left out of the index")
-        elif not KIND_PREFIX_RE.match(p.name):
+        elif p.suffix != ".md":
+            errs.append(f"{rel}: the extension must be .md, or it is left out of the index")
+        elif kind != kind.upper():
             errs.append(f"{rel}: the kind must be upper case ({kind.upper()}-...), "
+                        f"or it is left out of the index")
+        elif p.name[len(kind)] != "-":
+            errs.append(f"{rel}: the kind must be followed by a dash ({kind}-YYYY-MM-DD-topic.md), "
                         f"or it is left out of the index")
         elif not NAME_RE.match(p.name):
             errs.append(f"{rel}: the name needs a YYYY-MM-DD- date after the kind (for example "
