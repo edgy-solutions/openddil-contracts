@@ -593,3 +593,45 @@ def test_files_are_lf_and_the_script_names_no_deployment_value():
     src = (ROOT / "scripts" / "identity_increment_rowmatch.py").read_bytes()
     assert b"\r" not in src
     assert b"\r" not in pathlib.Path(__file__).read_bytes()
+
+
+# --------------------------------------------------------------------------
+# Cases the review of the script named as missing
+# --------------------------------------------------------------------------
+
+def test_known_gap_declaration_landing_between_the_reads(world):
+    # KNOWN GAP: a declaration that lands on the live projector between the before read and the after read is not a
+    # fault of the roll. The compare should say so (or leave live-traffic key growth out of the diffs). Today it is a
+    # projector_count_moved diff with added_keys=1, exit 1, and the report carries no note that live traffic can cause it.
+    t = after_tier()
+    t["asset_declaration"]["rows"].append({"asset_id": "A3", "serial": "S3", "uii": None})
+    t["asset_correlation"]["rows"].append({"asset_id": "A3", "serial": "S3"})
+    t["asset_identity"]["rows"].append({"identity": "i3"})
+    t["asset_binding"]["rows"].append({"asset_id": "A3", "identity": "i3"})
+    t["asset_alias"]["rows"] += [{"scheme": "asset_id", "value": "A3", "identity": "i3"},
+                                 {"scheme": "serial", "value": "S3", "identity": "i3"}]
+    assert flow(world, t) == 1
+    v = verdict(world)
+    assert sorted(v["diffs"]) == ["projector_count_moved"]
+    moved = {d["table"]: d for d in v["diffs"]["projector_count_moved"]}
+    assert set(moved) == {"asset_declaration", "asset_correlation"}
+    for d in moved.values():
+        assert (d["before"], d["after"], d["added_keys"], d["removed_keys"]) == (2, 3, 1, 0)
+    md = (world.out / "compare.md").read_text().lower()
+    assert "traffic" not in md and "landed" not in md
+
+
+def test_known_gap_closed_alias_row_counts_as_present(world):
+    # KNOWN GAP: an alias row that has been closed (valid_to set) should not count as the carried alias, so the
+    # serial alias for A1 should show up as alias_rows with rows=0. Today valid_to is ignored and the run matches.
+    # Latent: no merge route exists in this increment to close a row.
+    t = after_tier()
+    t["asset_alias"]["cols"] = ["scheme", "value", "identity", "valid_to"]
+    for r in t["asset_alias"]["rows"]:
+        r["valid_to"] = None
+    for r in t["asset_alias"]["rows"]:
+        if (r["scheme"], r["value"]) == ("serial", "S1"):
+            r["valid_to"] = "2026-11-06T00:00:00Z"
+    assert flow(world, t) == 0
+    assert verdict(world)["verdict"] == "match"
+    assert "alias_rows" not in verdict(world)["diffs"]
