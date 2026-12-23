@@ -135,9 +135,13 @@ def central_dimensions(held, active_id, role):
 
     How this differs from the door's own answer for a request: the door judges
     a dimension by the policy it chose for the request and by the active
-    policy. Where the active policy declares the dimension and a newer held
-    policy declares it too, the door asks the active policy alone, while this
-    function asks both. This function is never the more permissive of the two.
+    policy. For a request that names only dimensions the active policy
+    declares, the door asks the active policy alone, while this function also
+    asks the newest held policy that declares the dimension; for such a request
+    this function is never the more permissive of the two. For a request that
+    also names a dimension the active policy lacks, the door chooses the newest
+    held policy that declares every named dimension, which need not be the
+    newest that declares this one, so the two answers can differ either way.
     """
     try:
         if not isinstance(held, Mapping) or active_id not in held:

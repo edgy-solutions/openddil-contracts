@@ -174,6 +174,38 @@ def test_agrees_with_door_when_active_is_newest():
     assert seen == {True, False}
 
 
+def _door_central(res, name):
+    return isinstance(res, DoorAccepted) and (name, "central") in res.authority
+
+
+def test_door_asks_the_active_policy_alone_for_a_request_it_covers():
+    # a newer held policy drops the role: the door still calls it central for a
+    # request the active policy covers; the function, asking both, does not
+    held = {A: make(A, EARLY), B: make(B, MID, roles=["clerk"])}
+    res = check_dims({DRH: ["H2"]}, held, A, stored={DRH: ["H1"]}, role="supervisor", stewards={})
+    assert _door_central(res, DRH)
+    assert central_dimensions(held, A, "supervisor") == ()
+    # the role only the newer policy names is central for neither
+    res = check_dims({DRH: ["H2"]}, held, A, stored={DRH: ["H1"]}, role="clerk", stewards={})
+    assert not _door_central(res, DRH)
+    assert central_dimensions(held, A, "clerk") == ()
+
+
+def test_door_can_be_narrower_for_a_request_naming_a_dimension_the_active_policy_lacks():
+    # B is the newest policy declaring both named dimensions and drops the role;
+    # C is newer still, declares data_rights_holder alone and keeps the role
+    held = {
+        A: make(A, EARLY),
+        B: make(B, MID, [prog(["supervisor"])], roles=["clerk"]),
+        C: make(C, LATE),
+    }
+    res = check_dims(
+        {DRH: ["H2"], "program": ["P1"]}, held, A, stored={DRH: ["H1"]}, role="supervisor", stewards={}
+    )
+    assert not _door_central(res, DRH)
+    assert DRH in central_dimensions(held, A, "supervisor")
+
+
 # i. is_central
 
 
