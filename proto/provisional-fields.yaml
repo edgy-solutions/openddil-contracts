@@ -1,0 +1,32 @@
+# Provisional proto fields.
+#
+# ADR-0051, ADR-0052 and ADR-0053 say the field names they introduce are
+# local, and that binding each field to a named element is owed before the
+# field is frozen. Work may build with a provisional field name as long as
+# the field is listed here. This is the one tracked list of those fields.
+#
+# Rules:
+#   - Add an entry in the same change that adds the provisional field.
+#   - Remove the entry in the change that binds the field.
+#   - A release tag (v*) fails while any entry remains: the workflow
+#     .github/workflows/provisional-fields.yml, step "Check provisional
+#     fields", runs scripts/check_provisional_fields.py --release.
+#   - Pull requests only validate the file: every entry must name a field
+#     that exists in the .proto files.
+#
+# Each entry has exactly four string keys:
+#   message          fully qualified message name (package, then message;
+#                    nested messages as Outer.Inner)
+#   field            the field name as written in the .proto
+#   binding_owed_by  the record that owes the binding: ADR-0051, ADR-0052
+#                    or ADR-0053
+#   added_by         the branch that added the field
+#
+# Example entry (copy, uncomment, and fill in):
+#
+# fields:
+#   - message: openddil.logistics.v1.LogisticsStatus
+#     field: example_field
+#     binding_owed_by: ADR-0051
+#     added_by: feat/example-branch
+fields: []
