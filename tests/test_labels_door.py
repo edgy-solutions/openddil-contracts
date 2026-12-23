@@ -427,3 +427,29 @@ def test_mixed_judges_central_in_one_holder_in_the_other_reports_holder():
     stored = {DRH: ["H1", "H2"], "program": ["P1"]}
     r = check_dims(dims, held, A, stored=stored, role=STEWARD, stewards={DRH: ["H1"]})
     assert r.authority == ((DRH, "holder"),)
+
+
+@BOTH
+def test_steward_claim_not_in_the_old_set_removes_nothing_of_theirs(two):
+    # The claim names H3, which was never held; removing H1 is not theirs to do.
+    r = hrun({DRH: ["H2"]}, {DRH: ["H1", "H2"]}, STEWARD, {DRH: ["H3"]}, two)
+    refused(r, "value_not_stewarded", DRH)
+    # An extra claim beside the right one does no harm.
+    r = hrun({DRH: ["H2"]}, {DRH: ["H1", "H2"]}, STEWARD, {DRH: ["H3", "H1"]}, two)
+    assert r.authority == ((DRH, "holder"),)
+
+
+@BOTH
+def test_steward_removal_plus_addition_in_one_change(two):
+    # H1 goes out and H2 comes in (the vocabulary holds only H1 and H2).
+    r = hrun({DRH: ["H2"]}, {DRH: ["H1"]}, STEWARD, {DRH: ["H1"]}, two)
+    assert r.widened == (DRH,) and r.authority == ((DRH, "holder"),)
+    # The removed value is not theirs: refused, though the addition is open.
+    refused(hrun({DRH: ["H2"]}, {DRH: ["H1"]}, STEWARD, {DRH: ["H2"]}, two), "value_not_stewarded", DRH)
+
+
+@BOTH
+def test_steward_key_in_another_letter_case_grants_nothing(two):
+    for key in ("Data_Rights_Holder", "DATA_RIGHTS_HOLDER"):
+        r = hrun({DRH: ["H2"]}, {DRH: ["H1", "H2"]}, STEWARD, {key: ["H1"]}, two)
+        refused(r, "value_not_stewarded", DRH)
