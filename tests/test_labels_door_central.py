@@ -1,5 +1,7 @@
 """Tests for the public central-role helpers in openddil_labels.door."""
 
+import dataclasses
+import logging
 import pathlib
 import sys
 
@@ -10,7 +12,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import openddil_labels  # noqa: E402
 from openddil_labels.door import (  # noqa: E402
+    ROLE_NOT_NAMED_FOR_DIMENSION,
     DoorAccepted,
+    DoorRefused,
     _declaring,
     central_dimensions,
     check_dims,
@@ -169,6 +173,10 @@ def test_agrees_with_door_when_active_is_newest():
     for role in roles:
         res = check_dims({DRH: ["H2"]}, held, A, stored={DRH: ["H1"]}, role=role, stewards={})
         door_central = isinstance(res, DoorAccepted) and (DRH, "central") in res.authority
+        if role in ("supervisor", "auditor"):
+            assert res == DoorAccepted(A, {DRH: ["H2"]}, (DRH,), ((DRH, "central"),)), role
+        else:
+            assert res == DoorRefused(ROLE_NOT_NAMED_FOR_DIMENSION, DRH), role
         assert door_central == (DRH in central_dimensions(held, A, role)), role
         seen.add(door_central)
     assert seen == {True, False}
@@ -246,3 +254,150 @@ def test_is_central_bad_input(held):
 def test_exported(name):
     assert getattr(openddil_labels, name) is getattr(sys.modules["openddil_labels.door"], name)
     assert name in openddil_labels.__all__
+
+
+# k. a fault in a helper surfaces; malformed input is told apart from "not central"
+
+LOGGER = "openddil_labels.door"
+
+
+def _good():
+    return {A: make(A, EARLY, roles=["supervisor"])}
+
+
+def _raiser(exc):
+    def boom(*args, **kwargs):
+        raise exc("fault")
+
+    return boom
+
+
+@pytest.mark.parametrize("target", ["_newest", "_declaring"])
+@pytest.mark.parametrize("exc", [RuntimeError, TypeError])
+def test_a_fault_in_a_helper_surfaces(monkeypatch, target, exc):
+    import openddil_labels.door as door
+
+    monkeypatch.setattr(door, target, _raiser(exc))
+    held = _good()
+    with pytest.raises(exc):
+        central_dimensions(held, A, "supervisor")
+    with pytest.raises(exc):
+        is_central(held, A, "supervisor")
+    with pytest.raises(exc):
+        newest_declaring(held, DRH)
+
+
+def _bad_at():
+    return {A: dataclasses.replace(make(A, EARLY), declared_at="not-a-time")}
+
+
+def _bare_roles():
+    return {A: dataclasses.replace(make(A, EARLY), widen_roles={DRH: "admin"})}
+
+
+HELD_CASES = [
+    (None, "held_not_mapping"),
+    ([], "held_not_mapping"),
+    ("abc", "held_not_mapping"),
+    ({A: object()}, "policy_malformed"),
+    (_bad_at(), "policy_malformed"),
+    (_bare_roles(), "policy_malformed"),
+]
+
+
+def _lines(caplog):
+    return [r for r in caplog.records if r.name == LOGGER]
+
+
+def _one(caplog, func, word):
+    recs = _lines(caplog)
+    assert len(recs) == 1, [r.getMessage() for r in recs]
+    assert recs[0].levelno == logging.WARNING
+    msg = recs[0].getMessage()
+    assert func in msg and word in msg
+    caplog.clear()
+
+
+@pytest.mark.parametrize("held,word", HELD_CASES)
+def test_malformed_held_is_told_apart(caplog, held, word):
+    caplog.set_level(logging.WARNING, logger=LOGGER)
+    assert newest_declaring(held, DRH) is None
+    _one(caplog, "newest_declaring", word)
+    assert declared_dimensions(held) == ()
+    _one(caplog, "declared_dimensions", word)
+    assert central_dimensions(held, A, "supervisor") == ()
+    _one(caplog, "central_dimensions", word)
+    assert is_central(held, A, "supervisor") is False
+    _one(caplog, "is_central", word)
+
+
+def test_name_not_a_string(caplog):
+    caplog.set_level(logging.WARNING, logger=LOGGER)
+    assert newest_declaring(_good(), 5) is None
+    _one(caplog, "newest_declaring", "name_not_string")
+
+
+@pytest.mark.parametrize(
+    "active,role,word",
+    [
+        (B, "supervisor", "active_not_held"),
+        (["a"], "supervisor", "active_not_held"),
+        (A, 5, "role_not_string"),
+        (A, ["supervisor"], "role_not_string"),
+    ],
+)
+def test_malformed_active_or_role_is_told_apart(caplog, active, role, word):
+    caplog.set_level(logging.WARNING, logger=LOGGER)
+    assert central_dimensions(_good(), active, role) == ()
+    _one(caplog, "central_dimensions", word)
+    assert is_central(_good(), active, role) is False
+    _one(caplog, "is_central", word)
+
+
+@pytest.mark.parametrize("role", ["nobody", None, ""])
+def test_a_real_no_writes_nothing(caplog, role):
+    caplog.set_level(logging.WARNING, logger=LOGGER)
+    held = _good()
+    assert central_dimensions(held, A, role) == ()
+    assert is_central(held, A, role) is False
+    assert caplog.records == []
+
+
+def test_no_value_in_the_line(caplog):
+    caplog.set_level(logging.WARNING, logger=LOGGER)
+    base = make(A, EARLY)
+    held = {
+        "MARKER-KEY": dataclasses.replace(base, declared_at="MARKER-AT", widen_roles={DRH: "MARKER-ROLES"}),
+    }
+    central_dimensions(held, "MARKER-ACTIVE", "supervisor")
+    is_central(held, "MARKER-ACTIVE", "supervisor")
+    newest_declaring(held, "MARKER-NAME")
+    declared_dimensions(held)
+    good = {A: make(A, EARLY)}
+    central_dimensions(good, A, ["MARKER-ROLE"])
+    is_central(good, "MARKER-ACTIVE", ["MARKER-ROLE"])
+    assert caplog.records
+    assert "MARKER" not in caplog.text
+
+
+def test_empty_role_guard():
+    policy = make(A, EARLY)
+    held = {A: dataclasses.replace(policy, widen_roles={DRH: [""]})}
+    assert central_dimensions(held, A, "") == ()
+    assert is_central(held, A, "") is False
+
+
+def test_bare_string_role_list_is_not_substrings():
+    policy = make(A, EARLY)
+    held = {A: dataclasses.replace(policy, widen_roles={DRH: "admin"})}
+    assert central_dimensions(held, A, "adm") == ()
+
+
+def test_known_gap_door_takes_a_bare_string_role_list_as_substrings():
+    # KNOWN GAP: a hand-built policy whose role list for a dimension is a bare
+    # string makes the door test the role as a substring; "adm" should be
+    # refused, but the door accepts it as central.
+    policy = make(A, EARLY)
+    held = {A: dataclasses.replace(policy, widen_roles={DRH: "admin"})}
+    res = check_dims({DRH: ["H2"]}, held, A, stored={DRH: ["H1"]}, role="adm", stewards={})
+    assert res == DoorAccepted(A, {DRH: ["H2"]}, (DRH,), ((DRH, "central"),))
