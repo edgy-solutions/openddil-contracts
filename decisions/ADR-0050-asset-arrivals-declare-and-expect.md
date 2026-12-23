@@ -20,8 +20,9 @@ site declaration, following ADR-0055 §1a, signed the same date. It takes effect
 load-before-amend order. See [the amendment](#amendment-2026-11-06-ruled-a-default-is-not-a-declaration).
 
 **Amendment proposed 2026-12-09:** a closed-episode record withheld only because its asset had no labels or no tier
-is released, once, when the asset is declared. The project owner agreed the rule on 2026-12-09. The text is
-proposed, for their read. See [the amendment](#amendment-2026-12-09-proposed-a-withheld-closed-episode-record-is-released-when-the-asset-is-declared).
+is released, once, when the asset is declared. The project owner agreed the rule on 2026-12-09. Rule 5, ruled
+2026-12-23, adds a one-time catch-up that releases the closes withheld before the deploy for an asset already
+declared. The text is proposed, for their read. See [the amendment](#amendment-2026-12-09-proposed-a-withheld-closed-episode-record-is-released-when-the-asset-is-declared).
 
 ## Context
 
@@ -347,8 +348,11 @@ with no new declaration.
    - It reads the table only. A close in live state that is not in the table is not re-emitted: for an asset that
      already had both, such a close was exported when it closed, or was withheld for a reason of its own.
    - The asset's record keeps a mark that its catch-up has run, so it runs once per asset. The release under rule 1
-     sets the same mark.
-   - An asset that neither reports nor has a recheck scheduled is caught up when it next runs.
+     sets the same mark, but only once it has read the store: with no store it leaves the catch-up owed.
+   - An asset that neither reports nor has a recheck scheduled is caught up when it next runs. A scheduled recheck
+     runs it again only once the recheck fix in cm-service (branch `fix/recheck-after-fired`) is built. Until then a
+     recheck that has fired blocks every later one, so a silent asset whose first recheck fired before the deploy is
+     caught up only on its next telemetry event.
    - Without a store, nothing is read and the catch-up is logged and counted as skipped. It is not marked as run, so
      an asset that runs while no store is configured is caught up on its first run once a store exists.
 
@@ -390,8 +394,8 @@ before it. They do not stay withheld, and the withheld count means what it says.
 **Not established.** Built as drafts, tested in CI only; nothing here has run on a deployment. cm-service #9's tests
 cover a close withheld before a wipe and released from the table, a close found in both live state and the table
 emitted once, a replayed release publishing nothing twice, the catch-up of a close withheld before the deploy for
-an asset that already had its labels and tier, and the catch-up of an asset that ran with no store, once a store is
-configured.
+an asset that already had its labels and tier, and the catch-up of an asset that ran with no store, or crossed the
+gate with no store, once a store is configured.
 
 ## Consequences
 
