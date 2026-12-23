@@ -12,6 +12,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import openddil_labels  # noqa: E402
 from openddil_labels.door import (  # noqa: E402
+    DIMS_MALFORMED,
     ROLE_NOT_NAMED_FOR_DIMENSION,
     DoorAccepted,
     DoorRefused,
@@ -453,8 +454,8 @@ def test_declared_at_leap_second_is_malformed(caplog):
 
 @pytest.mark.parametrize(
     "at",
-    ["\u0662\u0660\u0662\u0666-01-01T00:00:00Z", "2026-01-01T00:00:00.\u0665Z"],
-    ids=["date_digits", "fraction_digits"],
+    ["\u0662\u0660\u0662\u0666-01-01T00:00:00Z", "2026-01-01T1\u0662:00:00Z", "2026-01-01T00:00:00.\u0665Z"],
+    ids=["date_digits", "time_digits", "fraction_digits"],
 )
 def test_declared_at_non_ascii_digits_is_malformed(caplog, at):
     # Arabic-Indic digits are not an ISO timestamp, though \d and strptime
@@ -462,3 +463,33 @@ def test_declared_at_non_ascii_digits_is_malformed(caplog, at):
     caplog.set_level(logging.WARNING, logger=LOGGER)
     assert newest_declaring(_bad_at(at), DRH) is None
     _one(caplog, "newest_declaring", "policy_malformed")
+
+
+NON_ASCII_TIME = "2026-01-01T1\u0662:00:00Z"
+
+
+def test_check_dims_refuses_when_the_newest_declaring_policy_has_a_non_ascii_time():
+    # The active policy lacks "program", so the door must choose the newest held
+    # policy that declares it, and reading that policy's time fails. The same
+    # request is accepted when B's time is well formed.
+    def held(at):
+        b = dataclasses.replace(make(B, LATE, [prog(["supervisor"])]), declared_at=at)
+        return {A: make(A, EARLY), B: b}
+
+    req = {DRH: ["H2"], "program": ["P1"]}
+    args = dict(stored={DRH: ["H1"]}, role="supervisor", stewards={})
+    assert isinstance(check_dims(req, held(LATE), A, **args), DoorAccepted)
+    assert check_dims(req, held(NON_ASCII_TIME), A, **args) == DoorRefused(DIMS_MALFORMED, None)
+
+
+def test_check_dims_reads_no_time_when_the_active_policy_declares_every_named_dimension():
+    # Pins today's behaviour: when the active policy declares every named
+    # dimension, the door reads no declared_at, so a non-ASCII time on a held
+    # policy changes nothing, though the read helpers above treat the same held
+    # policies as malformed. The loader refuses such a time before it is held.
+    good = {A: make(A, EARLY)}
+    bad = _bad_at(NON_ASCII_TIME)
+    args = dict(stored={DRH: ["H1"]}, role="supervisor", stewards={})
+    assert isinstance(check_dims({DRH: ["H2"]}, good, A, **args), DoorAccepted)
+    assert check_dims({DRH: ["H2"]}, bad, A, **args) == check_dims({DRH: ["H2"]}, good, A, **args)
+    assert newest_declaring(bad, DRH) is None
