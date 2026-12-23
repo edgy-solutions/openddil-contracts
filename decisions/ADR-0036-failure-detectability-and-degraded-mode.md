@@ -636,21 +636,26 @@ state whenever the root stops computing — *otherwise HQ loses that edge
 entirely, a silent hole in place of a duplicate one* — and with no tier node
 the root's list must be unchanged.
 
-`Status: fixed 2026-09-05`
-
 *Amended 2026-12-23 (anchor: the default branch of `openddil-helm` at
 2e277ee, read and rendered with `helm template` on 2026-12-23; the cutover
-landed in 59a5a3f, chart 0.1.56, 2026-09-05):* still fixed. Rendered with a
-tier node on edge-01 and none on edge-02 or edge-03, the root's cm-service
-and fusion bootstrap edge lists (`CM_EDGE_CLUSTERS`, `FUSION_EDGE_CLUSTERS`)
-name edge-02 and edge-03 only, and only the tier's own cm-service and fusion
-point at edge-01's broker. So no consumer-group id is shared on that broker.
-With a tier node on every edge, both root lists are empty. The per-tier
-group-id patch stays rejected, for the reason given above. A render shows
-what the chart asks for, not what a running cluster holds; no cluster was
-read for this amendment. The root's `asset-registry-service` still lists
-edge-01's broker in `ASSET_REGISTRY_EDGES`; that path is recorded under
-UD-11, and no tier service renders with its group.
+landed in 59a5a3f, chart 0.1.56, 2026-09-05):* the collision is gone at
+2e277ee. Rendered with a tier node on edge-01 and none on edge-02 or
+edge-03, the root's cm-service and fusion bootstrap edge lists
+(`CM_EDGE_CLUSTERS`, `FUSION_EDGE_CLUSTERS`) name edge-02 and edge-03 only,
+and only the tier's own cm-service and fusion point at edge-01's broker. So
+no consumer-group id is shared on that broker. With a tier node on every
+edge, both root lists are empty. The per-tier group-id patch stays
+rejected, for the reason given above. A render shows what the chart asks
+for, not what a running cluster holds; no cluster was read for this
+amendment. The root's `asset-registry-service` still lists edge-01's broker
+in `ASSET_REGISTRY_EDGES`; that path is recorded under UD-11, and no tier
+service renders with its group. The status stays open for one reason: the
+detection shape above (a tier's projector or cm-service reporting time
+since last processed message, and the ladder asserting it advances) is
+still not built, so a tier that processes once and then stops, for any
+cause, still passes every probe in the ladder.
+
+`Status: fixed 2026-09-05`
 
 **UD-11 — The detection cutover retired the subscription and left the
 projector reaching down; a severance red-check found it, and the guard
