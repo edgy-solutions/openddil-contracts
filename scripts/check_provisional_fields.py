@@ -8,9 +8,10 @@ Usage:
 Defaults are proto/provisional-fields.yaml and proto, relative to the repo
 root (found from this script's location), so the script runs from any cwd.
 
-Validation (always): every .proto under the proto root reads as UTF-8,
-even when the list is empty; the file parses, with no key repeated in any
-mapping; `fields` is its only top-level key and is a list; each entry is a
+Validation (always): the proto root is a directory that holds at least
+one .proto file, and every .proto under it reads as UTF-8, even when the
+list is empty; the file parses, with no key repeated in any mapping and no
+merge key (<<), which could repeat a key unseen; `fields` is its only top-level key and is a list; each entry is a
 mapping with exactly the keys message, field, binding_owed_by and added_by,
 each a non-empty string; binding_owed_by is in ALLOWED_RECORDS; no
 (message, field) pair repeats; and each pair exists in the .proto files
@@ -33,8 +34,9 @@ does not look for unlisted fields.
 Exit codes:
     0  pass (validate mode, or release with an empty list)
     1  release refused: the list has entries
-    2  invalid file, a file or .proto that cannot be read as UTF-8, or an
-       empty --ref (one line per problem on stderr)
+    2  invalid file, a file or .proto that cannot be read as UTF-8, a proto
+       root that is missing or holds no .proto file, or an empty --ref (one
+       line per problem on stderr)
 """
 import argparse
 import re
@@ -130,12 +132,31 @@ class RepeatedKey(yaml.YAMLError):
         self.line = line
 
 
+class MergeKey(yaml.YAMLError):
+    """A merge key (<<): its keys and the mapping's own could repeat unseen."""
+
+    def __init__(self, line):
+        super().__init__(f"a merge key (<<) at line {line}; write each entry "
+                         "out in full")
+        self.line = line
+
+
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+
+
 class _UniqueKeyLoader(yaml.SafeLoader):
-    """SafeLoader that refuses a key repeated in one mapping."""
+    """SafeLoader that refuses a key repeated in one mapping, and merge keys.
+
+    A key given both by a merge key and by the mapping itself is not a
+    repeat in the node, and safe_load keeps the mapping's own, so merge keys
+    are refused outright.
+    """
 
     def construct_mapping(self, node, deep=False):
         seen = set()
         for key_node, _ in node.value:
+            if key_node.tag == _MERGE_TAG:
+                raise MergeKey(key_node.start_mark.line + 1)
             key = self.construct_object(key_node, deep=deep)
             try:
                 repeated = key in seen
@@ -148,10 +169,20 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 
 
 def collect_fields(proto_root):
-    """Return (pairs, problems); a .proto that is not UTF-8 is a problem."""
+    """Return (pairs, problems).
+
+    A .proto that is not UTF-8 is a problem, and so is a proto root that is
+    not a directory or holds no .proto file: either would otherwise give no
+    fields and no problem, so an empty list would pass.
+    """
     found, problems = set(), []
     root = Path(proto_root)
-    for p in sorted(root.rglob("*.proto")):
+    if not root.is_dir():
+        return found, ["proto: the proto root is missing or not a directory"]
+    protos = sorted(root.rglob("*.proto"))
+    if not protos:
+        return found, ["proto: the proto root holds no .proto file"]
+    for p in protos:
         try:
             text = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as e:
@@ -174,7 +205,7 @@ def validate(path, proto_root):
     try:
         data = yaml.load(Path(path).read_text(encoding="utf-8"),
                          Loader=_UniqueKeyLoader)
-    except RepeatedKey as e:
+    except (RepeatedKey, MergeKey) as e:
         return [], [f"file: {e}"]
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
         return [], [f"file: cannot be read as UTF-8 YAML ({type(e).__name__})"]

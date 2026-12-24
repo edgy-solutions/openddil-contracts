@@ -302,3 +302,78 @@ def test_a_key_repeated_inside_an_entry_is_refused(tree):
 def test_an_unknown_top_level_key_is_refused(tree, flags):
     bad(tree, "fields: []\nfeilds:\n" + entry(),
         "unexpected top-level key(s) feilds", *flags)
+
+
+# A missing proto root, or one with no .proto file, gave no fields and no
+# problem, so an empty list passed. Each is refused whatever the list holds.
+ROOT_CONTENTS = ["fields: []\n", "fields:\n" + entry()]
+ROOT_FLAGS = [[], ["--release"], ["--ref", "refs/tags/v1.0.0"],
+              ["--ref", "refs/heads/main"]]
+
+
+@pytest.mark.parametrize("content", ROOT_CONTENTS, ids=["empty-list", "one-entry"])
+@pytest.mark.parametrize("flags", ROOT_FLAGS)
+def test_a_missing_proto_root_is_refused(tmp_path, content, flags):
+    f = tmp_path / "pf.yaml"
+    f.write_text(content)
+    code, _, err = run_files(f, tmp_path / "no-such-dir", *flags)
+    assert code == 2, err
+    assert "proto root is missing or not a directory" in err
+    assert "Traceback" not in err
+
+
+@pytest.mark.parametrize("content", ROOT_CONTENTS, ids=["empty-list", "one-entry"])
+@pytest.mark.parametrize("flags", ROOT_FLAGS)
+def test_a_proto_root_that_is_a_file_is_refused(tmp_path, content, flags):
+    f = tmp_path / "pf.yaml"
+    f.write_text(content)
+    notdir = tmp_path / "demo.proto"
+    notdir.write_text(PROTO)
+    code, _, err = run_files(f, notdir, *flags)
+    assert code == 2, err
+    assert "proto root is missing or not a directory" in err
+
+
+@pytest.mark.parametrize("content", ROOT_CONTENTS, ids=["empty-list", "one-entry"])
+@pytest.mark.parametrize("flags", ROOT_FLAGS)
+def test_a_proto_root_with_no_proto_file_is_refused(tmp_path, content, flags):
+    f = tmp_path / "pf.yaml"
+    f.write_text(content)
+    root = tmp_path / "proto"
+    (root / "sub").mkdir(parents=True)
+    (root / "sub" / "notes.txt").write_text("message X { string y = 1; }\n")
+    code, _, err = run_files(f, root, *flags)
+    assert code == 2, err
+    assert "proto root holds no .proto file" in err
+
+
+# A key given by a merge key and by the entry itself is not a repeat in the
+# node, and safe_load keeps the entry's own: here the second entry would read
+# as Outer.many and pass. Merge keys are refused outright.
+MERGED = ("fields:\n"
+          "  - &base\n"
+          "    message: demo.v1.Outer\n"
+          "    field: plain\n"
+          "    binding_owed_by: ADR-0051\n"
+          "    added_by: feat/x\n"
+          "  - <<: *base\n"
+          "    field: many\n")
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_a_merge_key_is_refused(tree, flags):
+    bad(tree, MERGED, "a merge key (<<) at line 7", *flags)
+
+
+def test_a_merge_key_with_no_override_is_refused(tree):
+    c = ("fields:\n  - &base\n    message: demo.v1.Outer\n    field: plain\n"
+         "    binding_owed_by: ADR-0051\n    added_by: feat/x\n"
+         "  - {<<: *base}\n")
+    bad(tree, c, "a merge key (<<) at line 7")
+
+
+def test_an_alias_without_a_merge_key_is_still_a_duplicate(tree):
+    c = ("fields:\n  - &base\n    message: demo.v1.Outer\n    field: plain\n"
+         "    binding_owed_by: ADR-0051\n    added_by: feat/x\n"
+         "  - *base\n")
+    bad(tree, c, "duplicate of an earlier entry")

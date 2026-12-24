@@ -17,8 +17,10 @@
 #     refused tag run shows red and stops nothing by itself.
 #   - Pull requests, pushes to main and the tests only validate the file:
 #     every entry must name a field that exists in the .proto files, every
-#     .proto must read as UTF-8, and no key may repeat. `fields` is the only
-#     top-level key. A pull request that adds an entry passes.
+#     .proto must read as UTF-8, the proto folder must hold at least one
+#     .proto, no key may repeat, and no merge key (<<) is allowed: write
+#     each entry out in full. `fields` is the only top-level key. A pull
+#     request that adds an entry passes.
 #   - A provisional field that is not listed here is not caught.
 #
 # Each entry has exactly four string keys:
