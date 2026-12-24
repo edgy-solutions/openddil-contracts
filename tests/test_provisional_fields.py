@@ -709,11 +709,23 @@ def test_a_folder_in_a_folder_that_cannot_be_searched_is_named(tmp_path):
     (root / "demo.proto").write_text(PROTO)
     (root / "sub" / "deep" / "more.proto").write_text(PROTO)
     with unsearchable(root / "sub", root / "sub" / "deep", mode=0o400):
+        # Ask the listing what the walk will be told. Where the listing
+        # gives each entry's type, the walk takes "deep" for a folder and
+        # fails to list it. Where it does not, the type has to be looked
+        # up, the lookup is refused, and the walk hands "deep" over as a
+        # plain entry, which then cannot be examined.
+        with os.scandir(root / "sub") as listing:
+            (entry,) = listing
+            try:
+                seen_as_folder = entry.is_dir()
+            except OSError:
+                seen_as_folder = False
         code, _, err = run_files(f, root)
     assert code == 2, err
-    # How the folder is named depends on what the listing says of it: as a
-    # folder that cannot be listed, or as an entry that cannot be examined.
-    assert f"proto: {Path('sub') / 'deep'} under the proto root cannot be " in err
+    named = f"proto: {Path('sub') / 'deep'} under the proto root cannot be "
+    wording = "listed" if seen_as_folder else "examined"
+    assert f"{named}{wording} (PermissionError)" in err
+    assert err.count(named) == 1, err
     assert "Traceback" not in err
 
 

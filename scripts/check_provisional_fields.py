@@ -232,8 +232,12 @@ def _walk_protos(root):
             try:
                 is_link = stat.S_ISLNK(os.lstat(link).st_mode)
             except OSError:
-                # The walk goes on into it and names it as a folder that
-                # cannot be listed.
+                # Nothing is said here because the walk says it. The walk
+                # descends into every name in this list unless it can see
+                # that the name is a link, and what refuses the look here
+                # refuses that one too. So the walk tries to list the
+                # folder, is refused for the same cause, and the refusal
+                # is named above as a folder that cannot be listed.
                 continue
             if is_link:
                 problems.append(f"proto: {link.relative_to(root)} under the "
