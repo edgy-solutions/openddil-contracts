@@ -236,9 +236,9 @@ yet", distinct from both `—` (probe down) and a number.* Not fixed here.
 The `DEGRADED` cap in `rules.py` (2026-07-14) is an interim measure that
 keeps the CM factor from overclaiming, at the cost of collapsing one
 state into plain `DEGRADED` alongside genuinely degraded operation: the
-configuration status is a major discrepancy or not mission capable, and
-every other factor is OK. That state is **configuration discrepancy,
-operationally green**. It claims no waiver: no authority's waiver
+configuration status is known and is a major discrepancy or not mission
+capable, the telemetry's age was judged, and no other factor is above
+OK. That state is **configuration discrepancy, operationally green**. It claims no waiver: no authority's waiver
 stands behind it, and the data holds none. The contract carries it as
 an added field, not as a new severity or configuration status value:
 `AssetLogisticsStatus.configuration_discrepancy`, a
@@ -382,8 +382,9 @@ that proposal do not hold, and this amendment corrects both.
 
 **The data holds no waiver.** The state the cap collapses into
 `DEGRADED` is "configuration red, operations green": the configuration
-status is a major discrepancy or not mission capable, and every other
-factor is OK. No authority's waiver stands behind it. A mod that an
+status is known and is a major discrepancy or not mission capable, the
+telemetry's age was judged, and no other factor is above OK. No
+authority's waiver stands behind it. A mod that an
 authority has waived (`MOD_STATE_WAIVED`) is treated as applied, so it
 raises no discrepancy and never reaches the cap. Calling the quadrant
 "operating with a waiver" would claim a record the system does not
@@ -411,9 +412,16 @@ So the contract carries:
     configuration status is not known: no configuration state yet,
     `CONFIG_STATUS_UNSPECIFIED`, or a status it does not map.
   - It also sets `UNSPECIFIED` when the asset would be green in operation
-    but an input could not be judged: telemetry with no sample time.
+    but the age of its feed could not be judged: telemetry with no sample
+    time, or a capability-only asset (no telemetry, only the capability
+    feed, whose age is not judged).
   - `NONE` means the status is known and raises no factor: in compliance,
     or a minor discrepancy.
+  - `OPERATIONALLY_GREEN` means three things are judged: the
+    configuration status is known and raises the configuration factor,
+    the telemetry's age was judged, and no other factor is above OK. A
+    single reading that is missing, such as fuel, raises no factor, so it
+    does not block this state, as it does not raise the severity.
 - `RegionFleetSummary.configuration_discrepancy_operationally_green`, an
   optional count of the region's assets in that state. It is counted
   beside the four buckets, not as a fifth: each counted asset stays in
