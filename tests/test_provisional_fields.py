@@ -1,7 +1,9 @@
 """Tests for scripts/check_provisional_fields.py (no container, no port)."""
+import os
 import subprocess
 import sys
 import textwrap
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -395,6 +397,66 @@ def test_an_unreadable_proto_is_named_and_not_as_declaring_no_field(tmp_path):
     assert code == 2, err
     assert "cannot be read as UTF-8" in err
     assert "declare no field" not in err
+
+
+# A folder under the proto root that cannot be listed was skipped with no
+# message, so a field elsewhere let the run pass with the folder's files
+# unseen. Each such folder is named and the run exits 2.
+@contextmanager
+def unlistable(folder):
+    folder.chmod(0)
+    try:
+        try:
+            os.listdir(folder)
+        except PermissionError:
+            pass
+        else:
+            pytest.skip("this user can list a folder with no permissions")
+        yield
+    finally:
+        folder.chmod(0o755)
+
+
+@pytest.mark.parametrize("content", ROOT_CONTENTS, ids=["empty-list", "one-entry"])
+@pytest.mark.parametrize("flags", ROOT_FLAGS)
+def test_an_unlistable_folder_beside_a_field_is_refused(tmp_path, content, flags):
+    f = tmp_path / "pf.yaml"
+    f.write_text(content)
+    root = tmp_path / "proto"
+    (root / "hidden").mkdir(parents=True)
+    (root / "demo.proto").write_text(PROTO)
+    (root / "hidden" / "more.proto").write_text(PROTO)
+    with unlistable(root / "hidden"):
+        code, _, err = run_files(f, root, *flags)
+    assert code == 2, err
+    assert "proto: hidden under the proto root cannot be listed (PermissionError)" in err
+    assert "Traceback" not in err
+
+
+def test_an_unlistable_folder_alone_is_named_and_not_as_holding_no_proto(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    (root / "hidden").mkdir(parents=True)
+    (root / "hidden" / "more.proto").write_text(PROTO)
+    with unlistable(root / "hidden"):
+        code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert "hidden under the proto root cannot be listed" in err
+    assert "holds no .proto file" not in err
+    assert "declare no field" not in err
+
+
+def test_an_unlistable_proto_root_is_named(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "demo.proto").write_text(PROTO)
+    with unlistable(root):
+        code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert "proto: the proto root cannot be listed (PermissionError)" in err
 
 
 # A key given by a merge key and by the entry itself is not a repeat in the

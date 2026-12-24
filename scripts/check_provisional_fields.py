@@ -8,9 +8,10 @@ Usage:
 Defaults are proto/provisional-fields.yaml and proto, relative to the repo
 root (found from this script's location), so the script runs from any cwd.
 
-Validation (always): the proto root is a directory that holds at least
-one .proto file, and every .proto under it reads as UTF-8, even when the
-list is empty; the file parses, with no key repeated in any mapping and no
+Validation (always), even when the list is empty: the proto root is a
+directory; every folder under it can be listed; it holds at least one
+.proto file; every .proto under it reads as UTF-8; and together they
+declare at least one field. The file parses, with no key repeated in any mapping and no
 merge key (<<), which could repeat a key unseen; `fields` is its only top-level key and is a list; each entry is a
 mapping with exactly the keys message, field, binding_owed_by and added_by,
 each a non-empty string; binding_owed_by is in ALLOWED_RECORDS; no
@@ -35,11 +36,12 @@ Exit codes:
     0  pass (validate mode, or release with an empty list)
     1  release refused: the list has entries
     2  invalid file, a file or .proto that cannot be read as UTF-8, a proto
-       root that is missing, holds no .proto file or holds only .proto files
-       that declare no field, or an empty --ref (one line per problem on
-       stderr)
+       root that is missing, has a folder that cannot be listed, holds no
+       .proto file or holds only .proto files that declare no field, or an
+       empty --ref (one line per problem on stderr)
 """
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -169,20 +171,40 @@ class _UniqueKeyLoader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
+def _walk_protos(root):
+    """Return (sorted .proto paths, problems), one problem per folder that
+    cannot be listed. Path.rglob skips such a folder with no error."""
+    protos, problems = [], []
+
+    def unlisted(err):
+        where = Path(err.filename) if err.filename else root
+        rel = where.relative_to(root) if where != root else None
+        name = f"{rel} under the proto root" if rel else "the proto root"
+        problems.append(f"proto: {name} cannot be listed "
+                        f"({type(err).__name__})")
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=unlisted):
+        dirnames.sort()
+        protos.extend(Path(dirpath) / f for f in filenames
+                      if f.endswith(".proto"))
+    return sorted(protos), problems
+
+
 def collect_fields(proto_root):
     """Return (pairs, problems).
 
     A .proto that is not UTF-8 is a problem, and so is a proto root that is
     not a directory, holds no .proto file, or holds .proto files that
     declare no field: each would otherwise give no fields and no problem,
-    so an empty list would pass.
+    so an empty list would pass. A folder under the root that cannot be
+    listed is a problem too: the files in it would go unseen.
     """
     found, problems = set(), []
     root = Path(proto_root)
     if not root.is_dir():
         return found, ["proto: the proto root is missing or not a directory"]
-    protos = sorted(root.rglob("*.proto"))
-    if not protos:
+    protos, problems = _walk_protos(root)
+    if not protos and not problems:
         return found, ["proto: the proto root holds no .proto file"]
     for p in protos:
         try:
