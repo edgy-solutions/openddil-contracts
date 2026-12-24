@@ -70,16 +70,16 @@ def test_the_region_count_tells_unset_from_zero():
     assert zero.configuration_discrepancy_operationally_green == 0
 
 
-def test_the_region_count_sits_beside_the_buckets():
+def test_the_region_count_is_the_one_field_added_and_no_other_moves():
     from openddil.regional.v1 import region_fleet_summary_pb2 as rf
 
-    msg = rf.RegionFleetSummary(
-        region_id="r", nominal=3, degraded=2, asset_count=5,
-        configuration_discrepancy_operationally_green=1,
-    )
-    parsed = rf.RegionFleetSummary.FromString(msg.SerializeToString())
-
-    # The counted asset is one of the two degraded ones; the buckets and
-    # asset_count carry it as before.
-    assert parsed.nominal + parsed.degraded == parsed.asset_count == 5
-    assert parsed.configuration_discrepancy_operationally_green == 1
+    # The fields as they were before the count, with their numbers. The
+    # count is added beside the buckets: none of them is renamed,
+    # renumbered or removed, and the count is the only new field.
+    before = {
+        "region_id": 1, "nominal": 2, "degraded": 3, "critical": 4,
+        "non_operational": 5, "asset_count": 6, "observed_at": 7,
+        "destroyed": 8, "deactivated": 9, "removed": 10, "provenance": 20,
+    }
+    now = {f.name: f.number for f in rf.RegionFleetSummary.DESCRIPTOR.fields}
+    assert now == {**before, "configuration_discrepancy_operationally_green": 11}
