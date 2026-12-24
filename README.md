@@ -30,6 +30,10 @@ proto/
         └── inventory_events.proto # ItemAllocatedEvent (inventory domain)
 ```
 
+### Provisional fields
+
+Fields whose names are still local (ADR-0051, ADR-0052, ADR-0053 owe their binding to named elements) are listed in [`proto/provisional-fields.yaml`](proto/provisional-fields.yaml). Add an entry with the field and remove it in the change that binds the field. Pull requests, pushes to main and the tests only validate the list, so a pull request that adds an entry passes. A release tag (`v*`) fails while the list has entries, via the `Provisional fields` workflow, which passes the ref to `scripts/check_provisional_fields.py --ref`; a tag that does not start with `v` is not gated, and an empty ref is refused. In every mode, whatever the list holds, the check exits 2 when the proto root is missing or cannot be examined, has a folder that cannot be listed, a link to a folder (which the walk does not follow), a link whose target is missing, a link that loops, or an entry or link target that cannot be examined, holds no `.proto` file, or holds only `.proto` files that declare no field. Nothing in this repository builds or publishes a release, so a refused tag run shows red and stops nothing by itself. The file also lists the JSON field names of intake kinds under `kind_fields`; those are checked for shape only, because this repository holds no kind schema, and a release tag fails while either list has entries. A provisional field that is not listed is not caught.
+
 ### CloudEvents Envelope
 
 Every OpenDDIL event is wrapped in a [`CloudEvent`](proto/openddil/events/v1/cloud_event.proto) message:
