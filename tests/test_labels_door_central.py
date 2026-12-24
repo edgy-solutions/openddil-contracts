@@ -19,6 +19,8 @@ from openddil_labels.door import (  # noqa: E402
     _declaring,
     central_dimensions,
     check_dims,
+    check_site_dims,
+    check_site_withdrawal,
     declared_dimensions,
     is_central,
     newest_declaring,
@@ -423,14 +425,14 @@ def test_bare_string_role_list_is_not_substrings():
     assert central_dimensions(held, A, "adm") == ()
 
 
-def test_known_gap_door_takes_a_bare_string_role_list_as_substrings():
-    # KNOWN GAP: a hand-built policy whose role list for a dimension is a bare
-    # string makes the door test the role as a substring; "adm" should be
-    # refused, but the door accepts it as central.
+def test_the_door_does_not_take_a_bare_string_role_list_as_substrings():
+    # A hand-built policy whose role list for a dimension is a bare string is
+    # malformed. The door used to test the role as a substring and accept
+    # "adm" as central; it now refuses the map.
     policy = make(A, EARLY)
     held = {A: dataclasses.replace(policy, widen_roles={DRH: "admin"})}
     res = check_dims({DRH: ["H2"]}, held, A, stored={DRH: ["H1"]}, role="adm", stewards={})
-    assert res == DoorAccepted(A, {DRH: ["H2"]}, (DRH,), ((DRH, "central"),))
+    assert res == DoorRefused(DIMS_MALFORMED, None)
 
 
 @pytest.mark.parametrize("held", BAD_DIMENSIONS, ids=["none_entry", "dict_entry", "non_str_name", "dimensions_none"])
@@ -471,6 +473,7 @@ def test_declared_at_non_ascii_digits_is_malformed(caplog, at):
 
 
 NON_ASCII_TIME = "2026-01-01T1\u0662:00:00Z"
+MALFORMED = DoorRefused(DIMS_MALFORMED, None)
 
 
 def test_check_dims_refuses_when_the_newest_declaring_policy_has_a_non_ascii_time():
@@ -487,14 +490,120 @@ def test_check_dims_refuses_when_the_newest_declaring_policy_has_a_non_ascii_tim
     assert check_dims(req, held(NON_ASCII_TIME), A, **args) == DoorRefused(DIMS_MALFORMED, None)
 
 
-def test_check_dims_reads_no_time_when_the_active_policy_declares_every_named_dimension():
-    # Pins today's behaviour: when the active policy declares every named
-    # dimension, the door reads no declared_at, so a non-ASCII time on a held
-    # policy changes nothing, though the read helpers above treat the same held
-    # policies as malformed. The loader refuses such a time before it is held.
+def test_check_dims_refuses_a_malformed_time_it_would_not_have_read():
+    # The active policy declares every named dimension, so the door chooses no
+    # newest policy and would read no declared_at. A held map with a malformed
+    # time is refused all the same, as the read helpers above refuse it.
     good = {A: make(A, EARLY)}
     bad = _bad_at(NON_ASCII_TIME)
     args = dict(stored={DRH: ["H1"]}, role="supervisor", stewards={})
     assert isinstance(check_dims({DRH: ["H2"]}, good, A, **args), DoorAccepted)
-    assert check_dims({DRH: ["H2"]}, bad, A, **args) == check_dims({DRH: ["H2"]}, good, A, **args)
+    assert check_dims({DRH: ["H2"]}, bad, A, **args) == MALFORMED
     assert newest_declaring(bad, DRH) is None
+
+
+# m. every door refuses a held map with any malformed entry, read or not
+
+
+def _bystander(**changes):
+    return dataclasses.replace(make(B, MID), **changes)
+
+
+BAD_ENTRIES = {
+    "not a policy": lambda: object(),
+    "none": lambda: None,
+    "time not text": lambda: _bystander(declared_at=5),
+    "time no pattern": lambda: _bystander(declared_at="not-a-time"),
+    "time month 13": lambda: _bystander(declared_at="2026-13-45T00:00:00Z"),
+    "time hour 25": lambda: _bystander(declared_at="2026-12-02T25:61:61Z"),
+    "time non-ascii digit": lambda: _bystander(declared_at=NON_ASCII_TIME),
+    "roles not a mapping": lambda: _bystander(widen_roles=[("x", ["y"])]),
+    "roles a bare string": lambda: _bystander(widen_roles={DRH: "admin"}),
+    "roles hold a number": lambda: _bystander(widen_roles={DRH: [5]}),
+    "holder roles not a mapping": lambda: _bystander(holder_widen_roles=[("x", ["y"])]),
+    "holder roles a bare string": lambda: _bystander(holder_widen_roles={DRH: "admin"}),
+    "holder roles hold a number": lambda: _bystander(holder_widen_roles={DRH: [5]}),
+    "declaration not a declaration": lambda: _bystander(declaration={}),
+}
+
+
+def _doors(held):
+    """Every door entry, on a request the active policy alone can judge."""
+    return {
+        "check_dims": check_dims({DRH: ["H2"]}, held, A, stored={DRH: ["H1"]}, role="supervisor", stewards={}),
+        "site, carried": check_site_dims(
+            {DRH: ["H1"]}, held, A, kind="site", records=["entity"], replaced=None, role="supervisor"
+        ),
+        "site, not carried": check_site_dims(
+            None, held, A, kind="exemption", records=["entity"], replaced=None, role="supervisor"
+        ),
+        "withdrawal": check_site_withdrawal({DRH: ["H1"]}, held, A, declared_under=A, role="supervisor"),
+        "withdrawal of nothing": check_site_withdrawal(None, held, A, declared_under=A, role="supervisor"),
+    }
+
+
+def test_every_door_passes_the_well_formed_map_the_cases_below_spoil():
+    got = _doors({A: make(A, EARLY, roles=["supervisor"]), B: make(B, MID)})
+    assert isinstance(got.pop("check_dims"), DoorAccepted)
+    assert isinstance(got.pop("site, carried"), DoorAccepted)
+    assert isinstance(got.pop("site, not carried"), DoorAccepted)
+    assert got == {"withdrawal": None, "withdrawal of nothing": None}
+
+
+@pytest.mark.parametrize("door", ["check_dims", "site, carried", "site, not carried", "withdrawal",
+                                  "withdrawal of nothing"])
+@pytest.mark.parametrize("case", sorted(BAD_ENTRIES))
+def test_a_malformed_entry_no_door_reads_is_refused(case, door):
+    # B is not the active policy and nothing in the request makes a door look
+    # at it: the active policy declares the one named dimension.
+    held = {A: make(A, EARLY, roles=["supervisor"]), B: BAD_ENTRIES[case]()}
+    assert _doors(held)[door] == MALFORMED
+
+
+@pytest.mark.parametrize("role", ["adm", "admin", "a", ""])
+def test_a_bare_string_role_list_on_the_active_policy_names_no_role(role):
+    # "adm" in "admin" is true of text. A role list that is one string is
+    # malformed, so no role is found in it by any door.
+    held = _bare_roles()
+    assert check_dims({DRH: ["H2"]}, held, A, stored={DRH: ["H1"]}, role=role, stewards={}) == MALFORMED
+    assert check_site_withdrawal({DRH: ["H1"]}, held, A, declared_under=A, role=role) == MALFORMED
+
+
+def _holder_bare(roles):
+    """A map whose one policy lets holder roles `roles` remove stewarded values."""
+    p = make(A, EARLY, roles=[])
+    return {A: dataclasses.replace(p, holder_widen_roles=dict(p.holder_widen_roles, **{DRH: roles}))}
+
+
+@pytest.mark.parametrize("role", ["adm", "admin", "a", ""])
+def test_a_bare_string_holder_role_list_names_no_role(role):
+    # The same fault in the holder list: one string where a list of roles
+    # belongs. A well-formed list with the role lets it remove a stewarded value.
+    args = dict(stored={DRH: ["H1", "H2"]}, role=role, stewards={DRH: ["H2"]})
+    assert check_dims({DRH: ["H1"]}, _holder_bare("admin"), A, **args) == MALFORMED
+    good = check_dims({DRH: ["H1"]}, _holder_bare(("admin",)), A, **dict(args, role="admin"))
+    assert isinstance(good, DoorAccepted) and good.authority == ((DRH, "holder"),)
+
+
+@pytest.mark.parametrize("roles", ["admin", [5], 5])
+def test_the_read_helpers_call_a_malformed_holder_role_list_malformed(caplog, roles):
+    held = _holder_bare(roles)
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        assert central_dimensions(held, A, "supervisor") == ()
+    _one(caplog, "central_dimensions", "policy_malformed")
+
+
+@pytest.mark.parametrize("field", ["widen_roles", "holder_widen_roles"])
+@pytest.mark.parametrize("roles", [[("x", ["y"])], None, "admin"])
+def test_the_read_helpers_answer_and_do_not_raise_on_roles_that_are_no_mapping(caplog, field, roles):
+    held = {A: dataclasses.replace(make(A, EARLY), **{field: roles})}
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        assert central_dimensions(held, A, "supervisor") == ()
+    _one(caplog, "central_dimensions", "policy_malformed")
+
+
+def test_a_refused_map_leaves_no_log_line_naming_a_value(caplog):
+    held = {A: make(A, EARLY, roles=["supervisor"]), B: _bystander(declared_at="PLANTED-zq7-MARKER")}
+    with caplog.at_level(logging.DEBUG):
+        assert list(_doors(held).values()) == [MALFORMED] * 5
+    assert "PLANTED-zq7-MARKER" not in caplog.text

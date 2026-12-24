@@ -5,7 +5,9 @@ rule: a change that can widen an audience needs a role the policy names for
 that dimension. No refusal carries a value.
 
 The door checks (check_dims, check_site_dims, check_site_withdrawal) never
-raise: an error inside one gives a refusal. The read helpers
+raise: an error inside one gives a refusal. Each refuses a held map with any
+malformed policy, whether or not the request would read that policy, so the
+doors and the read helpers agree on what a malformed map is. The read helpers
 (newest_declaring, declared_dimensions, central_dimensions, is_central) give
 a safe answer with one warning line for malformed input, but an error inside
 one is not caught.
@@ -118,10 +120,15 @@ def _policy_usable(p):
         _time_of(p)
     except ValueError:
         return False
-    if not isinstance(p.policy_id, str) or not isinstance(p.widen_roles, Mapping):
+    if not isinstance(p.policy_id, str):
         return False
-    return all(
-        isinstance(v, (list, tuple)) and all(isinstance(r, str) for r in v) for v in p.widen_roles.values()
+    # A role list that is one string would name every piece of that string.
+    return _roles_usable(p.widen_roles) and _roles_usable(p.holder_widen_roles)
+
+
+def _roles_usable(roles):
+    return isinstance(roles, Mapping) and all(
+        isinstance(v, (list, tuple)) and all(isinstance(r, str) for r in v) for v in roles.values()
     )
 
 
@@ -265,7 +272,8 @@ def check_dims(dims, held, active_id, *, stored, role, stewards):
 
 
 def _check(dims, held, active_id, stored, role, stewards):
-    if not isinstance(held, Mapping) or active_id not in held:
+    # Every held policy is checked, whether or not this request reads it.
+    if _held_problem(held) is not None or active_id not in held:
         return DoorRefused(DIMS_MALFORMED, None)
     if dims is None:
         dims = {}
@@ -381,7 +389,8 @@ def check_site_withdrawal(stored, held, active_id, *, declared_under, role):
 
 
 def _withdraw(stored, held, active_id, declared_under, role):
-    if not isinstance(held, Mapping) or active_id not in held:
+    # Every held policy is checked, whether or not this request reads it.
+    if _held_problem(held) is not None or active_id not in held:
         return DoorRefused(DIMS_MALFORMED, None)
     if stored is None:
         return None
