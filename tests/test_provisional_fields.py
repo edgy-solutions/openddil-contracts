@@ -347,6 +347,56 @@ def test_a_proto_root_with_no_proto_file_is_refused(tmp_path, content, flags):
     assert "proto root holds no .proto file" in err
 
 
+# .proto files that declare no field gave no fields and no problem, so an
+# empty list passed. Each shape is refused whatever the list holds.
+NO_FIELD_PROTOS = {
+    "header-only": 'syntax = "proto3";\npackage demo.v1;\n',
+    "enum-only": 'syntax = "proto3";\nenum Kind { KIND_UNSPECIFIED = 0; }\n',
+    "empty-message": 'syntax = "proto3";\nmessage Empty {}\n',
+    "commented-out": '// message X { string y = 1; }\n'
+                     '/* message Z {\n  string w = 1;\n} */\n',
+}
+
+
+@pytest.mark.parametrize("proto", NO_FIELD_PROTOS.values(), ids=NO_FIELD_PROTOS.keys())
+@pytest.mark.parametrize("content", ROOT_CONTENTS, ids=["empty-list", "one-entry"])
+@pytest.mark.parametrize("flags", ROOT_FLAGS)
+def test_protos_that_declare_no_field_are_refused(tmp_path, proto, content, flags):
+    f = tmp_path / "pf.yaml"
+    f.write_text(content)
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "a.proto").write_text(proto)
+    code, _, err = run_files(f, root, *flags)
+    assert code == 2, err
+    assert "declare no field" in err
+    assert "Traceback" not in err
+
+
+def test_one_proto_with_a_field_beside_empty_ones_still_passes(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "a.proto").write_text(NO_FIELD_PROTOS["header-only"])
+    (root / "b.proto").write_text(PROTO)
+    code, out, err = run_files(f, root, "--release")
+    assert code == 0, err
+    assert "none listed" in out
+
+
+def test_an_unreadable_proto_is_named_and_not_as_declaring_no_field(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "a.proto").write_bytes(b"\xff\xfe message X { string y = 1; }")
+    code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert "cannot be read as UTF-8" in err
+    assert "declare no field" not in err
+
+
 # A key given by a merge key and by the entry itself is not a repeat in the
 # node, and safe_load keeps the entry's own: here the second entry would read
 # as Outer.many and pass. Merge keys are refused outright.

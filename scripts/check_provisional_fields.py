@@ -35,8 +35,9 @@ Exit codes:
     0  pass (validate mode, or release with an empty list)
     1  release refused: the list has entries
     2  invalid file, a file or .proto that cannot be read as UTF-8, a proto
-       root that is missing or holds no .proto file, or an empty --ref (one
-       line per problem on stderr)
+       root that is missing, holds no .proto file or holds only .proto files
+       that declare no field, or an empty --ref (one line per problem on
+       stderr)
 """
 import argparse
 import re
@@ -172,8 +173,9 @@ def collect_fields(proto_root):
     """Return (pairs, problems).
 
     A .proto that is not UTF-8 is a problem, and so is a proto root that is
-    not a directory or holds no .proto file: either would otherwise give no
-    fields and no problem, so an empty list would pass.
+    not a directory, holds no .proto file, or holds .proto files that
+    declare no field: each would otherwise give no fields and no problem,
+    so an empty list would pass.
     """
     found, problems = set(), []
     root = Path(proto_root)
@@ -190,6 +192,9 @@ def collect_fields(proto_root):
                             f"as UTF-8 text ({type(e).__name__})")
             continue
         found |= parse_proto(text)
+    if not found and not problems:
+        problems.append("proto: the .proto files under the proto root "
+                        "declare no field")
     return found, problems
 
 
