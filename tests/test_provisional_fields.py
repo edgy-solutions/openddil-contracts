@@ -551,6 +551,242 @@ def test_a_link_to_a_proto_file_is_still_read(tmp_path):
     assert "1 listed" in out
 
 
+# The same link in the proto root itself, not in a folder under it.
+@pytest.mark.parametrize("name", ["gone.proto", "gone.txt", "gone"])
+def test_a_link_whose_target_is_missing_in_the_root_itself_is_named(tmp_path, name):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "demo.proto").write_text(PROTO)
+    (root / name).symlink_to(tmp_path / "removed" / name)
+    code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert f"proto: {name} under the proto root is a link whose target is missing" in err
+    assert "Traceback" not in err
+
+
+# A link to a link is followed to its end: read when the end is a .proto
+# file that is there, named when the end is missing.
+def test_a_link_to_a_link_to_a_proto_file_is_read(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields:\n" + entry(message="more.v1.Outer"))
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "demo.proto").write_text(PROTO)
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "more.proto").write_text(PROTO.replace("demo.v1", "more.v1"))
+    (tmp_path / "elsewhere" / "hop.proto").symlink_to(tmp_path / "elsewhere" / "more.proto")
+    (root / "more.proto").symlink_to(tmp_path / "elsewhere" / "hop.proto")
+    code, out, err = run_files(f, root)
+    assert code == 0, err
+    assert "1 listed" in out
+
+
+@pytest.mark.parametrize("name", ["more.proto", "more.txt"])
+def test_a_link_to_a_link_whose_target_is_missing_is_named(tmp_path, name):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "demo.proto").write_text(PROTO)
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "hop").symlink_to(tmp_path / "elsewhere" / "removed")
+    (root / name).symlink_to(tmp_path / "elsewhere" / "hop")
+    code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert f"proto: {name} under the proto root is a link whose target is missing" in err
+    assert "Traceback" not in err
+
+
+# Links that lead back to themselves have no target at all. Each is named
+# as a loop and the run exits 2, whatever its name.
+@pytest.mark.parametrize("names", [("a.proto", "b.proto"), ("a.txt", "b"), ("self.proto",)])
+@pytest.mark.parametrize("content", ROOT_CONTENTS, ids=["empty-list", "one-entry"])
+@pytest.mark.parametrize("flags", ROOT_FLAGS)
+def test_a_link_loop_is_named_whatever_its_name(tmp_path, content, flags, names):
+    f = tmp_path / "pf.yaml"
+    f.write_text(content)
+    root = tmp_path / "proto"
+    (root / "sub").mkdir(parents=True)
+    (root / "demo.proto").write_text(PROTO)
+    for i, name in enumerate(names):
+        (root / "sub" / name).symlink_to(root / "sub" / names[(i + 1) % len(names)])
+    code, _, err = run_files(f, root, *flags)
+    assert code == 2, err
+    for name in names:
+        assert f"proto: {Path('sub') / name} under the proto root is a link that loops" in err
+    assert "target is missing" not in err
+    assert "cannot be read as UTF-8" not in err
+    assert "Traceback" not in err
+
+
+# A link whose target is there and whose name does not end in .proto stays
+# ignored, as a plain file of that name is: the run passes, and a field
+# only its target declares is not found.
+def test_a_working_link_not_named_proto_stays_ignored(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "demo.proto").write_text(PROTO)
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "more.proto").write_text(PROTO.replace("demo.v1", "more.v1"))
+    (root / "more.txt").symlink_to(tmp_path / "elsewhere" / "more.proto")
+    (root / "more").symlink_to(tmp_path / "elsewhere" / "more.proto")
+    code, out, err = run_files(f, root)
+    assert code == 0, err
+    assert "0 listed" in out
+    assert err == ""
+    f.write_text("fields:\n" + entry(message="more.v1.Outer"))
+    code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert "message more.v1.Outer not found" in err
+
+
+# A folder with no search permission hides what is in it from every
+# examination. On some runtime versions the path checks raise there, and on
+# others they answer no: the run crashed with a traceback, or went on with
+# the entry unseen. Each such entry is named and the run exits 2.
+@contextmanager
+def unsearchable(folder, probe, mode=0):
+    folder.chmod(mode)
+    try:
+        try:
+            os.stat(probe)
+        except PermissionError:
+            pass
+        else:
+            pytest.skip("this user can search a folder with no search permission")
+        yield
+    finally:
+        folder.chmod(0o755)
+
+
+@pytest.mark.parametrize("name", ["kept.proto", "kept.txt", "kept"])
+@pytest.mark.parametrize("content", ROOT_CONTENTS, ids=["empty-list", "one-entry"])
+@pytest.mark.parametrize("flags", ROOT_FLAGS)
+def test_a_link_whose_target_cannot_be_examined_is_named_whatever_its_name(tmp_path, content, flags, name):
+    f = tmp_path / "pf.yaml"
+    f.write_text(content)
+    root = tmp_path / "proto"
+    (root / "sub").mkdir(parents=True)
+    (root / "demo.proto").write_text(PROTO)
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    (locked / name).write_text(PROTO.replace("demo.v1", "more.v1"))
+    (root / "sub" / name).symlink_to(locked / name)
+    with unsearchable(locked, locked / name):
+        code, _, err = run_files(f, root, *flags)
+    assert code == 2, err
+    assert (f"proto: {Path('sub') / name} under the proto root is a link "
+            f"whose target cannot be examined (PermissionError)") in err
+    assert "target is missing" not in err
+    assert "Traceback" not in err
+
+
+@pytest.mark.parametrize("name", ["more.proto", "more.txt"])
+def test_an_entry_in_a_folder_that_can_be_listed_but_not_searched_is_named(tmp_path, name):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    (root / "sub").mkdir(parents=True)
+    (root / "demo.proto").write_text(PROTO)
+    (root / "sub" / name).write_text(PROTO.replace("demo.v1", "more.v1"))
+    with unsearchable(root / "sub", root / "sub" / name, mode=0o400):
+        code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert (f"proto: {Path('sub') / name} under the proto root cannot be "
+            f"examined (PermissionError)") in err
+    assert "Traceback" not in err
+
+
+def test_a_folder_in_a_folder_that_cannot_be_searched_is_named(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    (root / "sub" / "deep").mkdir(parents=True)
+    (root / "demo.proto").write_text(PROTO)
+    (root / "sub" / "deep" / "more.proto").write_text(PROTO)
+    with unsearchable(root / "sub", root / "sub" / "deep", mode=0o400):
+        code, _, err = run_files(f, root)
+    assert code == 2, err
+    # How the folder is named depends on what the listing says of it: as a
+    # folder that cannot be listed, or as an entry that cannot be examined.
+    assert f"proto: {Path('sub') / 'deep'} under the proto root cannot be " in err
+    assert "Traceback" not in err
+
+
+def test_a_proto_root_that_cannot_be_examined_is_named(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    locked = tmp_path / "locked"
+    root = locked / "proto"
+    root.mkdir(parents=True)
+    (root / "demo.proto").write_text(PROTO)
+    with unsearchable(locked, root):
+        code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert "proto: the proto root cannot be examined (PermissionError)" in err
+    assert "missing or not a directory" not in err
+    assert "Traceback" not in err
+
+
+# The same refusals with the failure made by hand, so they are held on any
+# runtime version and for a user that no permission stops: whatever error
+# the examination raises, the entry gets words and nothing is raised.
+def _load_script():
+    sys.path.insert(0, str(SCRIPT.parent))
+    try:
+        import check_provisional_fields as cpf
+    finally:
+        sys.path.pop(0)
+    return cpf
+
+
+@pytest.mark.parametrize("error, shown", [
+    (PermissionError(13, "denied"), "PermissionError"),
+    (OSError(5, "input/output error"), "OSError"),
+])
+def test_any_error_examining_a_link_target_is_named_not_raised(tmp_path, monkeypatch, error, shown):
+    cpf = _load_script()
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "demo.proto").write_text(PROTO)
+    (tmp_path / "kept.txt").write_text("kept")
+    (root / "kept.txt").symlink_to(tmp_path / "kept.txt")
+    real_stat = os.stat
+
+    def stat(path, *args, **kwargs):
+        if Path(path) == root / "kept.txt":
+            raise error
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(cpf.os, "stat", stat)
+    found, problems = cpf.collect_fields(root)
+    assert problems == [f"proto: kept.txt under the proto root is a link "
+                        f"whose target cannot be examined ({shown})"]
+
+
+def test_any_error_examining_an_entry_is_named_not_raised(tmp_path, monkeypatch):
+    cpf = _load_script()
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "demo.proto").write_text(PROTO)
+    (root / "more.proto").write_text(PROTO)
+    real_lstat = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if Path(path) == root / "more.proto":
+            raise PermissionError(13, "denied")
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr(cpf.os, "lstat", lstat)
+    found, problems = cpf.collect_fields(root)
+    assert problems == ["proto: more.proto under the proto root cannot be "
+                        "examined (PermissionError)"]
+
+
 # A key given by a merge key and by the entry itself is not a repeat in the
 # node, and safe_load keeps the entry's own: here the second entry would read
 # as Outer.many and pass. Merge keys are refused outright.

@@ -9,9 +9,10 @@ Defaults are proto/provisional-fields.yaml and proto, relative to the repo
 root (found from this script's location), so the script runs from any cwd.
 
 Validation (always), even when the list is empty: the proto root is a
-directory; every folder under it can be listed, none is a link to a
-folder, which the walk would not follow, and none is a link whose target
-is missing, whatever its name; it holds at least one
+directory that can be examined; every folder under it can be listed, none
+is a link to a folder, which the walk would not follow, and no entry,
+whatever its name, is a link whose target is missing, a link that loops,
+or an entry or link target that cannot be examined; it holds at least one
 .proto file; every .proto under it reads as UTF-8; and together they
 declare at least one field. The file parses, with no key repeated in any mapping and no
 merge key (<<), which could repeat a key unseen; `fields` is its only top-level key and is a list; each entry is a
@@ -38,14 +39,18 @@ Exit codes:
     0  pass (validate mode, or release with an empty list)
     1  release refused: the list has entries
     2  invalid file, a file or .proto that cannot be read as UTF-8, a proto
-       root that is missing, has a folder that cannot be listed, a link
-       to a folder or a link whose target is missing, holds no
-       .proto file or holds only .proto files that declare no field, or an
-       empty --ref (one line per problem on stderr)
+       root that is missing or cannot be examined, has a folder that
+       cannot be listed, a link to a folder, a link whose target is
+       missing, a link that loops or an entry or link target that cannot
+       be examined, holds no .proto file or holds only .proto files that
+       declare no field, or an empty --ref (one line per problem on
+       stderr)
 """
 import argparse
+import errno
 import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -174,15 +179,43 @@ class _UniqueKeyLoader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
+def _entry_problem(path):
+    """Return None for an entry that is no link, or a link whose target is
+    there; otherwise the words for what is wrong with it.
+
+    os.lstat and os.stat are called here, not Path.is_symlink and
+    Path.exists: for an entry or a target in a folder that cannot be
+    searched, those raise on some runtime versions and answer no on
+    others, so the run either crashed or passed with the entry unseen.
+    Here every such entry gets words, on every version."""
+    try:
+        is_link = stat.S_ISLNK(os.lstat(path).st_mode)
+    except OSError as err:
+        return f"cannot be examined ({type(err).__name__})"
+    if not is_link:
+        return None
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return "is a link whose target is missing"
+    except OSError as err:
+        if err.errno == errno.ELOOP:
+            return "is a link that loops"
+        return (f"is a link whose target cannot be examined "
+                f"({type(err).__name__})")
+    return None
+
+
 def _walk_protos(root):
     """Return (sorted .proto paths, problems), one problem per folder that
-    cannot be listed, one per link to a folder and one per link whose
-    target is missing. Path.rglob skips a folder that cannot be listed with
-    no error, and os.walk does not follow a link to a folder, so the files
-    behind either went unseen. os.walk lists a link whose target is missing
-    among the file names, so it was dropped with no word unless its name
-    ended in .proto; it is named whatever its name, since what it pointed
-    to cannot be known."""
+    cannot be listed, one per link to a folder, and one per file entry that
+    is a link whose target is missing, a link that loops, or an entry or
+    link target that cannot be examined. Path.rglob skips a folder that
+    cannot be listed with no error, and os.walk does not follow a link to
+    a folder, so the files behind either went unseen. os.walk lists a link
+    with no usable target among the file names, so it was dropped with no
+    word unless its name ended in .proto; it is named whatever its name,
+    since what it pointed to cannot be known."""
     protos, problems = [], []
 
     def unlisted(err):
@@ -196,16 +229,22 @@ def _walk_protos(root):
         dirnames.sort()
         for d in dirnames:
             link = Path(dirpath) / d
-            if link.is_symlink():
+            try:
+                is_link = stat.S_ISLNK(os.lstat(link).st_mode)
+            except OSError:
+                # The walk goes on into it and names it as a folder that
+                # cannot be listed.
+                continue
+            if is_link:
                 problems.append(f"proto: {link.relative_to(root)} under the "
                                 f"proto root is a link to a folder, which is "
                                 f"not followed")
         for f in filenames:
             path = Path(dirpath) / f
-            if path.is_symlink() and not path.exists():
+            wrong = _entry_problem(path)
+            if wrong:
                 problems.append(f"proto: {path.relative_to(root)} under the "
-                                f"proto root is a link whose target is "
-                                f"missing")
+                                f"proto root {wrong}")
             elif f.endswith(".proto"):
                 protos.append(path)
     return sorted(protos), problems
@@ -219,12 +258,21 @@ def collect_fields(proto_root):
     declare no field: each would otherwise give no fields and no problem,
     so an empty list would pass. A folder under the root that cannot be
     listed is a problem too, and so is a link to a folder: the files in
-    either would go unseen. So is a link whose target is missing, whatever
-    its name.
+    either would go unseen. So is a link whose target is missing, a link
+    that loops, and an entry or a link target that cannot be examined,
+    whatever its name. A proto root that cannot be examined is a problem of
+    its own.
     """
     found, problems = set(), []
     root = Path(proto_root)
-    if not root.is_dir():
+    try:
+        root_is_dir = stat.S_ISDIR(os.stat(root).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        root_is_dir = False
+    except OSError as err:
+        return found, [f"proto: the proto root cannot be examined "
+                       f"({type(err).__name__})"]
+    if not root_is_dir:
         return found, ["proto: the proto root is missing or not a directory"]
     protos, problems = _walk_protos(root)
     if not protos and not problems:
