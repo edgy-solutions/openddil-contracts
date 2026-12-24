@@ -426,7 +426,10 @@ So the contract carries:
   optional count of the region's assets in that state. It is counted
   beside the four buckets, not as a fifth: each counted asset stays in
   its bucket, and `asset_count` is unchanged. Unset means "not counted",
-  as distinct from zero.
+  as distinct from zero. A limit: the count reads 0 both when no asset
+  is in that state and when the statuses carry no state at all, from a
+  fusion that predates the state or one that could not judge it. The
+  count alone cannot tell those two apart.
 
 `LogisticsSeverity` and `ConfigurationStatus` gain no value.
 
