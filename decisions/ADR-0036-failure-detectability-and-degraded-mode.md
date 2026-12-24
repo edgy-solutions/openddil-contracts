@@ -284,6 +284,61 @@ component set. It is a starting inventory. *Per `PRINCIPLES.md`
 §"Not found" is not "cleared": the absence of a row is not evidence that
 a component has no undetected failure modes.*
 
+*Amended 2026-12-23 (anchor: openddil-helm master 2e277ee, the chart's
+default render; the service repositories at their default branches on the
+same date):* **a first pass over every workload in the default render.**
+This is a reading of charts and source, so it can say what would go unseen
+but not that it has gone unseen anywhere (ADR-0037 §1: a finding document
+derived from source cannot prove runtime behaviour). It is one row per
+workload, not one row per failure mode, and it stops at the first mode found.
+UD-6 therefore stays open. "Read" means the code path was read; "inferred"
+means the row rests on chart configuration, names or documented third-party
+behaviour.
+
+Two facts apply to every row:
+
+- **The chart scrapes no metrics.** No ServiceMonitor, PodMonitor or scrape
+  annotation appears in the templates, so every counter a service exports
+  is read by no one unless someone looks.
+- **The checks that see a stalled pipeline are run by hand.**
+  `scripts/check-advancing.sh`, `scripts/check-subscription-liveness.sh` and
+  `scripts/check-topic-partitions.sh` (openddil-helm) are called by no
+  workflow. `check-advancing.sh` names its pods by a fixed release prefix,
+  and it covers two edges, not three.
+
+| Workload | Would go unseen | Check that would see it | Row | Basis |
+|---|---|---|---|---|
+| sensor-ingest (per edge) | No input at all, for example a wrong port or a silent sender. The liveness probe fails only when input grew and output did not, and there is no readiness probe. | Hand-run `check-advancing.sh` (two edges only). Shape: an input-arrival check per edge. | UD-14 family | inferred: source not in these repositories |
+| redpanda-connect (per edge) | Every message failing its mapping. The chart says the mapper's configuration, which ships in the runtime bundle, routes unparseable records to `ingress-dlq` on the same broker. The stall probe sums `output_sent` over every output, so the dead-letter output counts as output, and nothing reads `ingress-dlq`. | Hand-run `check-advancing.sh`. Shape: a dead-letter rate check, or a probe that counts the primary output only. | UD-8 family | inferred: the routing rests on the chart's comment (`openddil-demo/templates/edge.yaml`, the produces-topics annotation); the probe's sum was read |
+| faust-edge (per edge) | Already UD-14: silent at `1/1 Running`, with no probe. A second mode: a unit whose step raises on every sample is logged and skipped, so it writes nothing while the process lives. | Shape: an output-advances-while-input-advances liveness check, as sensor-ingest has. | UD-14 | read |
+| edge-hq-bridge (per edge) | A consumer that stops consuming. The stall probe passes "input idle" as healthy, and it also passes when the metrics cannot be read, for example while the relay gate loops on a wrong destination. | Hand-run `check-advancing.sh`. Shape: source-side consumer-group lag that grows. | UD-14 | read |
+| projector (per edge) | One topic consumer's task raising. Each consumer is a bare task, and the process waits only for the stop signal, so that topic stops projecting while the process stays up. The exception surfaces only at shutdown, where it is gathered and dropped. | Shape: task supervision (a dead task ends the process), plus a liveness probe. | none (UD-11 is a different mode) | read |
+| electric-sync | Replication from postgres-hq stalling while the HTTP API keeps serving the shapes it already holds. There is no probe. | Shape: a probe on the sync service's replication status. | UD-4 related | inferred |
+| restate-hub | It is never invoked. It serves a saga service on its port, but the chart gives it no Service, and nothing registers it with the Restate server, so it reads as a running component. | Shape: a check that every Restate-serving deployment is registered. | UD-9 shape | read |
+| cm-service | Restate no longer invoking it. Its producer-health probe can fail only after a produce was attempted, so a starved input reads as healthy. | Hand-run `check-subscription-liveness.sh` (STALLED). | UD-10, UD-12 family | read |
+| asset-registry-service | Every event failing to decode, for example a schema mount problem. Each failure is logged at DEBUG under a chart log level of INFO, and its output topic stays empty. There is no probe. | Shape: a decode-failure ratio, exposed and checked. | none | read |
+| logistics-fusion-service | Already UD-13: records dropped before any produce, while the 30-second emit timer keeps output advancing past the producer-stall probe. | As in UD-13. | UD-13 | inferred: source not in these repositories |
+| projector-hq | A handler raising. The error is logged and counted, and the offset is committed past the record, so the row is lost for good. The counter is not scraped. | Shape: an alert on the handler-exception count. | UD-8 family | read |
+| frontend | A missing or malformed deployment description. The app renders its built-in default, a root with no tiers, edges or link status. The render guard checks the ConfigMap, not what the browser loaded. | Shape: an in-browser "configuration not loaded" state, plus an end-to-end fetch. | UD-9 family | read |
+| logistics-sim | Running but matching no asset profile, so it publishes nothing. The sensor view then falls back to seeded values, which the chart's own comment calls keeping the demo looking alive. | Shape: synthesized values marked as such, plus a check that the element telemetry topic advances. | UD-4, clause 2 related | inferred: source not in these repositories |
+| faust-regional (per region) | Every source dying. The heartbeat emits a fleet summary every 30 seconds, stamped now, from whatever its table holds, so the rollups keep advancing and `check-advancing.sh` reads them as green. | Shape: an input-freshness field (the newest source time) in the summary. | none | read |
+| restate-server | A compressed batch on a subscribed topic that its Kafka ingress cannot read. The ingress task dies and restarts forever, and fusion gets no invocations while the pod reads Running. There is no probe. The chart's own comment records this behaviour. | Hand-run `check-subscription-liveness.sh` (STALLED). | none | read (chart comment) |
+| redpanda (each edge, and hq) | A filling data volume. Readiness runs a cluster health check and liveness opens a socket, so neither sees free space, and several topics keep data forever. | Shape: a free-space check on the volume. | UD-7 (the emptyDir variant) | inferred |
+| postgres-hq | WAL piling up behind an inactive logical replication slot. `pg_isready` sees nothing until the disk is full. | Shape: a replication-slot lag check. | none | inferred |
+| images-pullable hook | A revoked credential or a removed image reference on a node that already holds the image. Each probe container pulls with `IfNotPresent`, so the Job passes without asking the registry. | Shape: `Always` on the probe containers. | none | read |
+| redpanda-auto-create-off hook | Topics that auto-create made before the flag was set. The hook sets the flag and reads it back, but takes no census of the live topics. | Shape: a census of live topics against the spec list. | none | read |
+| cm-service-bootstrap hook | A failed subscription list. It returns an empty list, so the prune deletes nothing, and a failed delete only logs a warning. The Job succeeds, its log is deleted, and a retired subscription survives. | Shape: the prune fails the Job when the list or a delete fails. | UD-12 | read |
+| logistics-fusion-bootstrap hook | As the cm-service-bootstrap row: a failed subscription list prunes nothing, and the Job succeeds. | As in the row above. | UD-12 | inferred: same library as the cm-service hook |
+| topic-init (per edge) | A failed config change on an existing topic. `topic create` and `alter-config` both end in `\|\| true`, so a topic keeps its old compression, the Job succeeds and its log is deleted. That feeds the restate-server row above. | Shape: a read-back of the topic's config that fails the Job. `check-topic-partitions.sh` reads partition counts only. | none | read |
+| topic-init (hub) | A topic whose create failed. The drift check prints it as missing but never fails the Job, and auto-create is off. | Hand-run `check-topic-partitions.sh` (MISSING). | none | read |
+| postgres-schema-init hook | A destructive migration. "Expand-only for one release" is a comment, not a check, and a rollback has no schema stage, so old pods meet a dropped or renamed column. The projector logs each failed write and skips it. | Shape: a migration lint that rejects destructive statements. | none | read |
+
+Not covered by this pass: the tier-node and egress workloads, which are not
+in the default render; and the internals of the sync service and the broker,
+whose rows rest on their documented behaviour. Rows marked "none" in the Row
+column are candidates for register entries of their own. Whether each one
+becomes an entry is not decided here.
+
 `Status: open`
 
 **UD-8 — A message rebuilt field by field drops what it was never told to
