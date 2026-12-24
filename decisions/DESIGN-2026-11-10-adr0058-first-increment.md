@@ -316,6 +316,9 @@ OpenDDIL's side to them.
     - A tier's table holds its own closes and the closes of the tiers below it, each row as its owning tier wrote it.
       A parent never merges a child's row into its own (ADR-0042 §3, ADR-0040).
     - A child's close records reach its region and the hub by the chart's path (§10), not designed here.
+    - A close withheld for want of labels or a tier and released when its asset is declared (ADR-0050 amendment,
+      2026-12-09) takes the tier its asset record names at the release. The close record has none of its own.
+      (Added 2026-12-09, approved by the project owner.)
   - cm-service emits one record per close, on a topic of its own. The `asset-cm-state` wire shape does not change
     (finding 3).
   - The projector writes it idempotently on the key. A replay writes no second row.

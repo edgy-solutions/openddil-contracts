@@ -19,6 +19,11 @@ mapper's concern) and ADR-0044 (lifecycle columns unchanged). Adds a fielding re
 site declaration, following ADR-0055 §1a, signed the same date. It takes effect on each deployment only in
 load-before-amend order. See [the amendment](#amendment-2026-11-06-ruled-a-default-is-not-a-declaration).
 
+**Amendment proposed 2026-12-09:** a closed-episode record withheld only because its asset had no labels or no tier
+is released, once, when the asset is declared. The project owner agreed the rule on 2026-12-09. Rule 5, ruled
+2026-12-23, adds a one-time catch-up that releases the closes withheld before the deploy for an asset already
+declared. The text is proposed, for their read. See [the amendment](#amendment-2026-12-09-proposed-a-withheld-closed-episode-record-is-released-when-the-asset-is-declared).
+
 ## Context
 
 - **Labels come from one file today.** Ingress stamps `originator_nation` and `releasable_to` from the deployment's
@@ -89,6 +94,8 @@ edge is cut.
      or every asset after the state wipe an upgrade or reset runs. A declared baseline that is loaded is used over
      the variant default. One that is not loaded warns and falls back to the variant default. So the assignment
      survives a state wipe without the event being replayed.
+   - *(Proposed 2026-12-09: a second read, when a declaration arrives, releases that asset's withheld closed-episode
+     records. See the amendment of 2026-12-09.)*
 5. **The projector writes the store.**
    - `asset_declaration` always gets a row.
    - `asset_correlation` (`serial` ↔ `asset_id`) gets a row when a serial is given.
@@ -111,6 +118,8 @@ edge is cut.
 - The next sample carries labels.
 - Fusion, CM, the registry and the egress gate already relabel on a positive statement and never clear one
   (ADR-0029 §3).
+  - *(Proposed 2026-12-09: the same statement releases a closed-episode export that was withheld for want of it.
+    See the amendment of 2026-12-09.)*
 - Rollups, lifecycle and egress take the asset from that sample on, with no step of their own.
 
 **Limits, stated:**
@@ -295,6 +304,100 @@ declaration), with no label clause, and counted them in N. Item 1 closes that.
 **Not established.** Design only. The code read at `openddil-demo` `01b5ae4` does not yet do items 1 and 3. Nothing
 here was run.
 
+## Amendment 2026-12-09 (proposed): a withheld closed-episode record is released when the asset is declared
+
+**Status: proposed, for the project owner's read.** The project owner agreed the rule on 2026-12-09: when the asset
+is later declared, the withheld close is applied then. The text below is proposed. The build is three draft PRs:
+cm-service #9 (the release), stack #17 (the release-time column) and projector #11 (which sets it). None is merged.
+Rule 5, ruled 2026-12-23, is the one exception to rule 1: it releases closes for an asset declared before the deploy,
+with no new declaration.
+
+**Basis.** Read against contracts `main` (`8d62e62`) and cm-service `master` as read on 2026-12-08.
+
+**Why.**
+- cm-service closes an episode in its own state whether or not the asset has labels.
+- What it withholds is the export of the closed-episode record to `failure-episodes`
+  (`_emit_failure_episode`, `src/events/asset_cm.py`).
+  - With no labels or no tier, the record goes to `failure-episodes-withheld` instead, with the reason `unlabelled`,
+    `labels_never_exported` or `no_tier`.
+  - The store keeps it as `failure_episodes_withheld`, never pruned.
+- §2 makes the declaration the source of the asset's labels. Nothing reads the withheld records when a declaration
+  arrives, so a close from before the declaration stays withheld for good.
+- So the asset's samples after the declaration carry labels, but the failure it had while undeclared never reaches
+  the fleet record. The episode is closed and true, and no one with the asset's audience can see it.
+
+**The rule.**
+1. **What is released.** A closed-episode record withheld only because its asset had no labels or no tier, with the
+   reason `unlabelled`, `labels_never_exported` or `no_tier`, is released when the asset's declaration gives it both.
+2. **How it is released.**
+   - It is emitted to `failure-episodes` through the same builder as any closed-episode record, with the labels the
+     declaration gives.
+   - It keeps its own close time. It is not re-dated to the declaration.
+3. **Once only.** Each withheld record is released at most once, keyed by its own episode id. A replayed or repeated
+   declaration of the same asset emits nothing new.
+4. **Anything else stays withheld.** A record withheld for any other reason stays withheld: for example, a fault
+   filed before the asset's first telemetry. A declaration releases only what the lack of a declaration withheld.
+5. **Closes withheld before the deploy: a one-time catch-up** (ruled 2026-12-23).
+   - An asset that already had its labels and tier when this is deployed never gains them again, so rules 1 to 3
+     alone would never release a close it had withheld earlier.
+   - A one-time catch-up releases those. The first time each such asset's record runs after the deploy (its next
+     telemetry event or its scheduled recheck), cm-service reads that asset's rows in the store's withheld table and
+     releases each close found there.
+   - Rules 2 to 4 hold: the same builder, the close's own close time, at most once per episode id, and only the
+     reasons in rule 1.
+   - It reads the table only. A close in live state that is not in the table is not re-emitted: for an asset that
+     already had both, such a close was exported when it closed, or was withheld for a reason of its own.
+   - The asset's record keeps a mark that its catch-up has run, so it runs once per asset. The release under rule 1
+     sets the same mark, but only once it has read the store: with no store it leaves the catch-up owed.
+   - An asset that neither reports nor has a recheck scheduled is caught up when it next runs. Today a recheck that
+     has fired blocks every later one. The recheck fix in cm-service (branch `fix/recheck-after-fired`) stops that:
+     once it is built, an asset with a recheck still pending, or one that reports after the deploy, keeps getting
+     rechecks, and a recheck can run its catch-up. The fix does not wake an asset that is already silent: one whose
+     recheck fired before the deploy runs again only on its next telemetry event, with or without the fix.
+   - Without a store, nothing is read and the catch-up is logged and counted as skipped. It is not marked as run, so
+     an asset that runs while no store is configured is caught up on its first run once a store exists.
+
+**Where it lands in this record.**
+- **§2 item 4.** cm-service already reads the declaration when an asset is first seen. It gains a second read: when
+  a declaration arrives, it releases that asset's withheld closed-episode records.
+- **"From that record forward."** The declaration is the positive statement that relabels the asset's samples. It
+  is also the positive statement that releases a withheld export. Nothing is labelled by default, so ADR-0029 §3
+  holds.
+- **Context, "An entity missing from the file is withheld."** Unchanged. A record stays withheld until a declaration
+  gives it labels and a tier.
+- **Rule 5 is the one exception to rule 1.** Rule 1 releases a close when a declaration gives its asset labels and a
+  tier. Rule 5 releases closes for an asset that had both before the deploy, with no new declaration. No other path
+  releases a withheld close.
+
+**Answered by the project owner, 2026-12-09.** These were open for the build's PR.
+- **Where the release reads from: live state, then the withheld table.**
+  - Until it is released, the record lives in cm-service's state and in the withheld topic and table.
+  - The release reads live state first. It then reads the store's withheld table, so a close withheld before a state
+    wipe is still released when the asset is later declared. A close found in both is emitted once.
+- **The existing tool is not the release path.** `src/backfill_failure_episodes.py` re-emits from live state through
+  the same builder. Nothing runs it: it is wired to neither startup nor a Job.
+- **Contracts #64 §3.2 gains one line.** A released close takes the tier its asset record names at the release. The
+  line is in the first-increment design's §3.2, under the owning tier.
+- **The released row is marked.** The withheld row gains a release time once its close is in `failure_episodes`.
+  That is a store column and a projector change.
+
+**Confirmed by the project owner, 2026-12-11.** A close withheld before a state wipe is released from the withheld
+table when the asset is later declared. It does not stay withheld. The backfill tool is not the release path. The
+§3.2 line stands.
+
+**Ruled by the project owner, 2026-12-23.** Closes withheld before the deploy, for assets already declared, are
+released by a one-time catch-up at deploy (rule 5). cm-service #9 builds it, with a test that fails on the code
+before it. They do not stay withheld, and the withheld count means what it says.
+
+**Order of the code PRs.** Stack #17 (the release-time column), then projector #11 (which sets it), then cm-service
+#9 (the release and the catch-up). Projector #6 follows them: its merge gate needs #11 merged.
+
+**Not established.** Built as drafts, tested in CI only; nothing here has run on a deployment. cm-service #9's tests
+cover a close withheld before a wipe and released from the table, a close found in both live state and the table
+emitted once, a replayed release publishing nothing twice, the catch-up of a close withheld before the deploy for
+an asset that already had its labels and tier, and the catch-up of an asset that ran with no store, or crossed the
+gate with no store, once a store is configured.
+
 ## Consequences
 
 ### Positive
@@ -321,3 +424,5 @@ here was run.
 - 2026-10-15: §2 item 4: cm-service reads the declaration on first-seen registration, so a declared baseline survives a state wipe. Reset: declarations are kept unless `clearExerciseDeclarations` is set.
 - 2026-11-06 (ruled): §2 item 6 step 3, the deployment default, replaced by a cited site declaration; load before amend. See the amendment.
 - 2026-11-27 (ruled): labelled undeclared rows follow the label rule; null-label rows are shown at their own edge to declare roles only; N is a single number per tier, never broken down. Accepted as amended. See the amendment.
+- 2026-12-09 (proposed): a closed-episode record withheld only for want of labels or a tier is released, once, with its own close time, when the asset is declared. The rule was agreed by the project owner the same date. See the amendment.
+- 2026-12-09 (answered by the project owner): the release reads live state, then the withheld table, so it also works after a state wipe; the backfill tool is not the release path; contracts #64 §3.2 gains the release tier line; the released withheld row is marked. See the amendment.
