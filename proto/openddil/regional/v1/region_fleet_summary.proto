@@ -22,16 +22,19 @@ import "openddil/telemetry/v1/telemetry.proto";
 // Severity buckets here mirror LogisticsSeverity (asset-logistics-status
 // driver) and lifecycle/overall_status (asset-cm-state driver). An asset's
 // final bucket is the WORST of its logistics severity and its cm-state
-// derived severity (NMC > MAJOR/MINOR > IN_COMPLIANCE):
+// derived severity:
 //   - non_operational : LOGISTICS_SEVERITY_NON_OPERATIONAL OR
-//                       CONFIG_STATUS_NOT_MISSION_CAPABLE OR
 //                       LIFECYCLE_DECOMMISSIONED
-//   - critical        : LOGISTICS_SEVERITY_CRITICAL OR
-//                       CONFIG_STATUS_MAJOR_DISCREPANCY
+//   - critical        : LOGISTICS_SEVERITY_CRITICAL
 //   - degraded        : LOGISTICS_SEVERITY_DEGRADED OR
+//                       CONFIG_STATUS_NOT_MISSION_CAPABLE OR
+//                       CONFIG_STATUS_MAJOR_DISCREPANCY OR
 //                       CONFIG_STATUS_MINOR_DISCREPANCY OR
 //                       LIFECYCLE_STALE
 //   - nominal         : everything else
+// The configuration status's share is capped at degraded (2026-07-14,
+// ADR-0026: configuration and operational state are separate axes), the
+// same cap fusion applies to its configuration factor.
 // asset_count is the sum (so the projection table can show
 // "X of N nominal" without computing it client-side).
 
@@ -58,6 +61,19 @@ message RegionFleetSummary {
   uint32 destroyed = 8;
   uint32 deactivated = 9;
   uint32 removed = 10;
+
+  // ADR-0035 IH-2 (amended 2026-12-24): of the assets counted in the four
+  // buckets above, how many are in the state
+  // CONFIGURATION_DISCREPANCY_STATE_OPERATIONALLY_GREEN
+  // (openddil.logistics.v1.ConfigurationDiscrepancyState): a major
+  // discrepancy or not mission capable in configuration, with every other
+  // factor OK. The count sits beside the buckets and is not a fifth one:
+  // each such asset is still counted in its bucket, and asset_count is
+  // unchanged. A minor discrepancy is not counted here, though it puts the
+  // asset in degraded. An aggregator that predates this field leaves it
+  // unset, which is how a reader tells "not counted" from zero. No waiver
+  // is claimed.
+  optional uint32 configuration_discrepancy_operationally_green = 11;
 
   // Origin-node provenance (ADR-0023 Phase 6b §A/§B). Stamped by
   // faust-regional aggregator with producer_id="regional-aggregator",

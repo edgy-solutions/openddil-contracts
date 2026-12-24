@@ -55,6 +55,35 @@ message ConstrainingFactor {
   float confidence = 8;
 }
 
+// Whether a configuration discrepancy is what holds this status below OK
+// (ADR-0035 IH-2, amended 2026-12-24). The configuration factor
+// (`cm.overall_status`) is capped at LOGISTICS_SEVERITY_DEGRADED, so on
+// overall_severity alone an asset that is degraded only by its
+// configuration records looks like an asset that is degraded in
+// operation. This marks the difference. It is a state the factors already
+// show, given its own name. It is NOT a waiver: no waiver record lies
+// behind it, and a real waiver is a separate decision.
+//
+// Fusion raises the configuration factor for CONFIG_STATUS_MAJOR_DISCREPANCY
+// and CONFIG_STATUS_NOT_MISSION_CAPABLE only. A minor discrepancy raises no
+// factor, so it reads as NONE here.
+enum ConfigurationDiscrepancyState {
+  // Not assessed. A producer that predates this field leaves it unset.
+  // Never read it as "no discrepancy".
+  CONFIGURATION_DISCREPANCY_STATE_UNSPECIFIED = 0;
+  // This status carries no configuration factor. That includes a minor
+  // discrepancy and an asset with no configuration state yet.
+  CONFIGURATION_DISCREPANCY_STATE_NONE = 1;
+  // The configuration factor is the only factor that is not OK: every
+  // other factor on this status is LOGISTICS_SEVERITY_OK, or there is
+  // none. overall_severity is DEGRADED because of the cap, and the asset
+  // is green in operation by every other factor.
+  CONFIGURATION_DISCREPANCY_STATE_OPERATIONALLY_GREEN = 2;
+  // The configuration factor is not OK, and at least one other factor is
+  // not OK either.
+  CONFIGURATION_DISCREPANCY_STATE_WITH_OTHER_FACTORS = 3;
+}
+
 message AssetLogisticsStatus {
   string asset_id = 1;
   string platform_variant = 2;
@@ -71,6 +100,11 @@ message AssetLogisticsStatus {
   // reference for configuration status accounting (EIA-649, NATO
   // ACMP-2000); ADR-0009 §Alignment declared.
   string cm_baseline_id = 23;
+
+  // See ConfigurationDiscrepancyState. This adds no severity: overall_severity
+  // and constraining_factors are unchanged, and a reader that does not know
+  // this field renders the asset as it does today.
+  ConfigurationDiscrepancyState configuration_discrepancy = 24;
 
   // Monotonic counter on the per-asset Restate object — increments on every
   // emission. Lets downstream consumers detect skipped revisions.
