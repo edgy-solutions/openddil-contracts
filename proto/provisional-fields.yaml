@@ -1,4 +1,4 @@
-# Provisional proto fields.
+# Provisional fields: proto fields and intake-kind JSON field names.
 #
 # ADR-0051, ADR-0052 and ADR-0053 say the field names they introduce are
 # local, and that binding each field to a named element is owed before the
@@ -8,7 +8,7 @@
 # Rules:
 #   - Add an entry in the same change that adds the provisional field.
 #   - Remove the entry in the change that binds the field.
-#   - A release tag (v*) fails while any entry remains: the workflow
+#   - A release tag (v*) fails while any entry remains in either section: the workflow
 #     .github/workflows/provisional-fields.yml, step "Check provisional
 #     fields", runs scripts/check_provisional_fields.py with the tag's ref,
 #     which the script checks as a release. A tag that does not start with
@@ -19,8 +19,8 @@
 #     every entry must name a field that exists in the .proto files, every
 #     .proto must read as UTF-8, the proto folder must hold at least one
 #     .proto, no key may repeat, and no merge key (<<) is allowed: write
-#     each entry out in full. `fields` is the only top-level key. A pull
-#     request that adds an entry passes.
+#     each entry out in full. `fields` and `kind_fields` are the only
+#     top-level keys. A pull request that adds an entry passes.
 #   - A provisional field that is not listed here is not caught.
 #
 # Each entry has exactly four string keys:
@@ -31,6 +31,19 @@
 #                    or ADR-0053
 #   added_by         the branch that added the field
 #
+# The second section, `kind_fields`, is optional (a file without it lists
+# none). It holds the JSON field names of intake kinds, whose schema lives in
+# another repository. Each entry has exactly four string keys:
+#   kind             the intake kind's name
+#   field            the JSON field name; a nested name is written as its
+#                    path, for example approval_chain[].subject
+#   binding_owed_by  the record that owes the binding, as above
+#   added_by         the branch that added the name (it may be a branch of
+#                    the repository that holds the kind's schema)
+# Kind entries are checked for shape only: this repository holds no kind
+# schema, so a kind entry is not compared with the .proto files or anything
+# else. A release tag fails while either section has entries.
+#
 # Example entry (copy, uncomment, and fill in):
 #
 # fields:
@@ -39,3 +52,44 @@
 #     binding_owed_by: ADR-0051
 #     added_by: feat/example-branch
 fields: []
+kind_fields:
+  - kind: WorkRelease
+    field: release_id
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind
+  - kind: WorkRelease
+    field: asset_id
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind
+  - kind: WorkRelease
+    field: owning_tier
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind
+  - kind: WorkRelease
+    field: label
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind
+  - kind: WorkRelease
+    field: on_behalf_of
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind
+  - kind: WorkRelease
+    field: approval_chain
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind
+  - kind: WorkRelease
+    field: approval_chain[].subject
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind
+  - kind: WorkRelease
+    field: task_refs
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind
+  - kind: WorkRelease
+    field: task
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind
+  - kind: WorkRelease
+    field: answers_event
+    binding_owed_by: ADR-0052
+    added_by: feat/work-release-kind

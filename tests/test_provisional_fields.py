@@ -96,7 +96,7 @@ def test_a_pull_request_that_lists_a_real_field_passes(tmp_path):
                   ["--ref", "refs/heads/main"]):
         code, out, err = run_files(f, root, *flags)
         assert code == 0, (flags, out, err)
-        assert "1 listed" in out
+        assert "1 field(s) and 0 kind field name(s) listed" in out
     assert run_files(f, root, "--ref", "refs/tags/v1.0.0")[0] == 1
 
 
@@ -159,7 +159,7 @@ def test_empty_list(tree):
 def test_one_valid_entry(tree):
     content = "fields:\n" + entry(rec="ADR-0052", by="feat/branch-a")
     code, out, _ = run(tree, content)
-    assert code == 0 and "1 listed" in out
+    assert code == 0 and "1 field(s) and 0 kind field name(s) listed" in out
     code, out, _ = run(tree, content, "--release")
     assert code == 1
     assert "demo.v1.Outer.plain" in out
@@ -548,7 +548,7 @@ def test_a_link_to_a_proto_file_is_still_read(tmp_path):
     (root / "more.proto").symlink_to(tmp_path / "elsewhere" / "more.proto")
     code, out, err = run_files(f, root)
     assert code == 0, err
-    assert "1 listed" in out
+    assert "1 field(s) and 0 kind field name(s) listed" in out
 
 
 # The same link in the proto root itself, not in a folder under it.
@@ -580,7 +580,7 @@ def test_a_link_to_a_link_to_a_proto_file_is_read(tmp_path):
     (root / "more.proto").symlink_to(tmp_path / "elsewhere" / "hop.proto")
     code, out, err = run_files(f, root)
     assert code == 0, err
-    assert "1 listed" in out
+    assert "1 field(s) and 0 kind field name(s) listed" in out
 
 
 @pytest.mark.parametrize("name", ["more.proto", "more.txt"])
@@ -636,7 +636,7 @@ def test_a_working_link_not_named_proto_stays_ignored(tmp_path):
     (root / "more").symlink_to(tmp_path / "elsewhere" / "more.proto")
     code, out, err = run_files(f, root)
     assert code == 0, err
-    assert "0 listed" in out
+    assert "0 field(s) and 0 kind field name(s) listed" in out
     assert err == ""
     f.write_text("fields:\n" + entry(message="more.v1.Outer"))
     code, _, err = run_files(f, root)
@@ -829,3 +829,127 @@ def test_an_alias_without_a_merge_key_is_still_a_duplicate(tree):
          "    binding_owed_by: ADR-0051\n    added_by: feat/x\n"
          "  - *base\n")
     bad(tree, c, "duplicate of an earlier entry")
+
+
+# Kind field names: the JSON field names of intake kinds, held in the second
+# list. They are checked for shape only.
+KIND_NAMES = ["release_id", "asset_id", "owning_tier", "label", "on_behalf_of",
+              "approval_chain", "approval_chain[].subject", "task_refs",
+              "task", "answers_event"]
+REAL_FILE = REPO / "proto" / "provisional-fields.yaml"
+
+
+def kind(kind="WorkRelease", field="release_id", rec="ADR-0052",
+         by="feat/work-release-kind"):
+    return (f"  - kind: {kind}\n    field: {field}\n"
+            f"    binding_owed_by: {rec}\n    added_by: {by}\n")
+
+
+def run_real(*flags):
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT), *flags],
+                       capture_output=True, text=True, cwd="/")
+    return r.returncode, r.stdout, r.stderr
+
+
+def test_the_real_file_holds_the_ten_kind_entries_in_order():
+    data = yaml.safe_load(REAL_FILE.read_text())
+    assert data["fields"] == []
+    assert [e["field"] for e in data["kind_fields"]] == KIND_NAMES
+    assert all(e["kind"] == "WorkRelease"
+               and e["binding_owed_by"] == "ADR-0052"
+               and e["added_by"] == "feat/work-release-kind"
+               for e in data["kind_fields"])
+    code, out, err = run_real()
+    assert code == 0, err
+    assert "0 field(s) and 10 kind field name(s) listed" in out
+
+
+@pytest.mark.parametrize("flags", [["--release"], ["--ref", "refs/tags/v1.0.0"]])
+def test_the_real_file_is_refused_in_a_release(flags):
+    code, out, _ = run_real(*flags)
+    assert code == 1
+    assert "0 provisional field(s) and 10 kind field name(s) listed" in out
+    assert "  kind WorkRelease.answers_event (binding owed by ADR-0052" in out
+
+
+def test_a_kind_entry_alone_passes_validation_and_fails_a_release(tree):
+    c = "fields: []\nkind_fields:\n" + kind()
+    code, out, _ = run(tree, c)
+    assert code == 0
+    assert "0 field(s) and 1 kind field name(s) listed" in out
+    code, out, _ = run(tree, c, "--release")
+    assert code == 1
+    assert "  kind WorkRelease.release_id (binding owed by ADR-0052, " \
+           "added by feat/work-release-kind)" in out
+    assert run(tree, c, "--ref", "refs/tags/v1.0.0")[0] == 1
+    assert run(tree, c, "--ref", "refs/heads/main")[0] == 0
+
+
+@pytest.mark.parametrize("content", ["fields: []\nkind_fields: []\n",
+                                     "fields: []\n"],
+                         ids=["empty-kind-list", "no-kind-key"])
+def test_empty_or_absent_kind_list_passes_a_release(tree, content):
+    code, out, _ = run(tree, content, "--release")
+    assert code == 0 and "none listed" in out
+    assert run(tree, content)[0] == 0
+
+
+def test_a_proto_entry_and_a_kind_entry_are_both_listed(tree):
+    c = "fields:\n" + entry() + "kind_fields:\n" + kind()
+    code, out, _ = run(tree, c, "--release")
+    assert code == 1
+    assert "1 provisional field(s) and 1 kind field name(s) listed" in out
+    assert "  demo.v1.Outer.plain" in out and "  kind WorkRelease." in out
+
+
+def test_a_kind_entry_is_not_looked_up_in_the_proto_files(tree):
+    c = "fields: []\nkind_fields:\n" + kind("NoSuchKind", "no_such[].field")
+    assert run(tree, c)[0] == 0
+
+
+KIND_PROBLEMS = [
+    ("  - just a string\n", "kind entry 0: not a mapping"),
+    ("  - kind: K\n    field: f\n    binding_owed_by: ADR-0052\n",
+     "kind entry 0: missing key(s) added_by"),
+    (kind() + "    note: hi\n", "kind entry 0: unexpected key(s) note"),
+    (kind(by='""'), "kind entry 0: key(s) not a non-empty string: added_by"),
+    (kind(rec="ADR-9999"), "kind entry 0: binding_owed_by is not one of"),
+    (kind() + kind(rec="ADR-0053"),
+     "kind entry 1: duplicate of an earlier entry for WorkRelease.release_id"),
+]
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"], ["--ref", "refs/heads/main"],
+                                   ["--ref", "refs/tags/v1.0.0"]])
+@pytest.mark.parametrize("body,needle", KIND_PROBLEMS)
+def test_each_kind_entry_problem_exits_2(tree, body, needle, flags):
+    bad(tree, "fields: []\nkind_fields:\n" + body, needle, *flags)
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+@pytest.mark.parametrize("value", ["{a: 1}", "null", "text"])
+def test_kind_fields_not_a_list_exits_2(tree, value, flags):
+    bad(tree, f"fields: []\nkind_fields: {value}\n",
+        "file: 'kind_fields' is not a list", *flags)
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_the_top_level_message_does_not_list_kind_fields(tree, flags):
+    code, _, err = run(tree, "fields: []\nkind_fields: []\nfeilds: 1\n", *flags)
+    assert code == 2
+    assert "unexpected top-level key(s) feilds" in err
+    assert "kind_fields" not in err
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_a_repeated_kind_fields_key_is_refused(tree, flags):
+    bad(tree, "fields: []\nkind_fields:\n" + kind() + "kind_fields: []\n",
+        "key repeated in one mapping (line 7)", *flags)
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_a_merge_key_inside_kind_fields_is_refused(tree, flags):
+    c = ("fields: []\nkind_fields:\n  - &base\n    kind: K\n    field: f\n"
+         "    binding_owed_by: ADR-0052\n    added_by: feat/x\n"
+         "  - <<: *base\n    field: g\n")
+    bad(tree, c, "a merge key (<<) at line 8", *flags)

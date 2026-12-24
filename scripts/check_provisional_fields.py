@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the tracked list of provisional proto fields.
+"""Check the tracked list of provisional proto fields and kind field names.
 
 Usage:
     python3 scripts/check_provisional_fields.py [--release | --ref REF]
@@ -21,7 +21,17 @@ each a non-empty string; binding_owed_by is in ALLOWED_RECORDS; no
 (message, field) pair repeats; and each pair exists in the .proto files
 under the proto root.
 
-With --release, a valid file that lists any entry is refused.
+The file may also hold a second top-level list, `kind_fields` (optional; a
+file without it lists none): the JSON field names of intake kinds, whose
+schema lives in another repository. Each entry is a mapping with exactly the
+keys kind, field (a nested name is written as its path, such as
+approval_chain[].subject), binding_owed_by and added_by, each a non-empty
+string; binding_owed_by is in ALLOWED_RECORDS; no (kind, field) pair repeats.
+Kind entries are checked for SHAPE ONLY: this repository holds no kind
+schema, so a kind entry is not compared with the .proto files or anything
+else.
+
+With --release, a valid file that lists any entry in either list is refused.
 
 --ref takes a git ref, such as the workflow's GITHUB_REF, and picks the mode
 from it: a tag starting with v (refs/tags/v...) is checked as a release,
@@ -36,8 +46,8 @@ listed is not caught: the check compares the list with the .proto files and
 does not look for unlisted fields.
 
 Exit codes:
-    0  pass (validate mode, or release with an empty list)
-    1  release refused: the list has entries
+    0  pass (validate mode, or release with both lists empty)
+    1  release refused: either list has entries
     2  invalid file, a file or .proto that cannot be read as UTF-8, a proto
        root that is missing or cannot be examined, has a folder that
        cannot be listed, a link to a folder, a link whose target is
@@ -59,6 +69,7 @@ import yaml
 # Records that may owe a field's binding. Add a later record here.
 ALLOWED_RECORDS = ("ADR-0051", "ADR-0052", "ADR-0053")
 KEYS = ("message", "field", "binding_owed_by", "added_by")
+KIND_KEYS = ("kind", "field", "binding_owed_by", "added_by")
 
 REPO = Path(__file__).resolve().parent.parent
 RELEASE_REF_PREFIX = "refs/tags/v"
@@ -296,29 +307,33 @@ def collect_fields(proto_root):
 
 
 def validate(path, proto_root):
-    """Return (entries, problems).
+    """Return (entries, kind_entries, problems).
 
     The .proto files are read first, so one that cannot be read is a problem
     even when the list is empty.
     """
     known, proto_problems = collect_fields(proto_root)
     if proto_problems:
-        return [], proto_problems
+        return [], [], proto_problems
     try:
         data = yaml.load(Path(path).read_text(encoding="utf-8"),
                          Loader=_UniqueKeyLoader)
     except (RepeatedKey, MergeKey) as e:
-        return [], [f"file: {e}"]
+        return [], [], [f"file: {e}"]
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
-        return [], [f"file: cannot be read as UTF-8 YAML ({type(e).__name__})"]
+        return [], [], ["file: cannot be read as UTF-8 YAML "
+                        f"({type(e).__name__})"]
     if not isinstance(data, dict) or "fields" not in data:
-        return [], ["file: top-level key 'fields' is missing"]
-    other = [str(k) for k in data if k != "fields"]
+        return [], [], ["file: top-level key 'fields' is missing"]
+    other = [str(k) for k in data if k not in ("fields", "kind_fields")]
     if other:
-        return [], [f"file: unexpected top-level key(s) {', '.join(other)}"]
+        return [], [], [f"file: unexpected top-level key(s) {', '.join(other)}"]
     entries = data["fields"]
     if not isinstance(entries, list):
-        return [], ["file: 'fields' is not a list"]
+        return [], [], ["file: 'fields' is not a list"]
+    kind_entries = data.get("kind_fields", [])
+    if not isinstance(kind_entries, list):
+        return [], [], ["file: 'kind_fields' is not a list"]
     problems, seen = [], set()
     for i, e in enumerate(entries):
         tag = f"entry {i}"
@@ -353,7 +368,34 @@ def validate(path, proto_root):
             else:
                 problems.append(f"{tag}: field {fld} not found in "
                                 f"message {msg}")
-    return entries, problems
+    seen_kinds = set()
+    for i, e in enumerate(kind_entries):
+        tag = f"kind entry {i}"
+        if not isinstance(e, dict):
+            problems.append(f"{tag}: not a mapping")
+            continue
+        missing = [k for k in KIND_KEYS if k not in e]
+        extra = [str(k) for k in e if k not in KIND_KEYS]
+        if missing:
+            problems.append(f"{tag}: missing key(s) {', '.join(missing)}")
+        if extra:
+            problems.append(f"{tag}: unexpected key(s) {', '.join(extra)}")
+        bad = [k for k in KIND_KEYS if k in e
+               and (not isinstance(e[k], str) or not e[k].strip())]
+        if bad:
+            problems.append(f"{tag}: key(s) not a non-empty string: "
+                            f"{', '.join(bad)}")
+        if missing or extra or bad:
+            continue
+        if e["binding_owed_by"] not in ALLOWED_RECORDS:
+            problems.append(f"{tag}: binding_owed_by is not one of "
+                            f"{', '.join(ALLOWED_RECORDS)}")
+        pair = (e["kind"], e["field"])
+        if pair in seen_kinds:
+            problems.append(f"{tag}: duplicate of an earlier entry for "
+                            f"{pair[0]}.{pair[1]}")
+        seen_kinds.add(pair)
+    return entries, kind_entries, problems
 
 
 def main(argv=None):
@@ -368,24 +410,29 @@ def main(argv=None):
         print("provisional-fields: ref: empty; it cannot tell a release "
               "from a branch", file=sys.stderr)
         return 2
-    entries, problems = validate(a.file, a.proto_root)
+    entries, kind_entries, problems = validate(a.file, a.proto_root)
     if problems:
         for p in problems:
             print(f"provisional-fields: {p}", file=sys.stderr)
         return 2
-    n = len(entries)
+    n, k = len(entries), len(kind_entries)
     release = a.release or (a.ref is not None and is_release_ref(a.ref))
     if release:
-        if n:
-            print(f"provisional-fields: {n} provisional field(s) listed; "
-                  "a release needs this file empty")
+        if n or k:
+            print(f"provisional-fields: {n} provisional field(s) and {k} "
+                  "kind field name(s) listed; a release needs this file "
+                  "empty")
             for e in entries:
                 print(f"  {e['message']}.{e['field']} (binding owed by "
+                      f"{e['binding_owed_by']}, added by {e['added_by']})")
+            for e in kind_entries:
+                print(f"  kind {e['kind']}.{e['field']} (binding owed by "
                       f"{e['binding_owed_by']}, added by {e['added_by']})")
             return 1
         print("provisional-fields: none listed")
         return 0
-    print(f"provisional-fields: {n} listed (allowed outside a release)")
+    print(f"provisional-fields: {n} field(s) and {k} kind field name(s) "
+          "listed (allowed outside a release)")
     return 0
 
 
