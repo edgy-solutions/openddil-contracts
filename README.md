@@ -32,7 +32,7 @@ proto/
 
 ### Provisional fields
 
-Fields whose names are still local (ADR-0051, ADR-0052, ADR-0053 owe their binding to named elements) are listed in [`proto/provisional-fields.yaml`](proto/provisional-fields.yaml). Add an entry with the field and remove it in the change that binds the field. Pull requests only validate the list; a release tag (`v*`) fails while it has entries, via the `Provisional fields` workflow running `scripts/check_provisional_fields.py --release`.
+Fields whose names are still local (ADR-0051, ADR-0052, ADR-0053 owe their binding to named elements) are listed in [`proto/provisional-fields.yaml`](proto/provisional-fields.yaml). Add an entry with the field and remove it in the change that binds the field. Pull requests, pushes to main and the tests only validate the list, so a pull request that adds an entry passes. A release tag (`v*`) fails while the list has entries, via the `Provisional fields` workflow, which passes the ref to `scripts/check_provisional_fields.py --ref`; a tag that does not start with `v` is not gated. Nothing in this repository builds or publishes a release, so a refused tag run shows red and stops nothing by itself. A provisional field that is not listed is not caught.
 
 ### CloudEvents Envelope
 

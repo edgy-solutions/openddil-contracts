@@ -5,9 +5,13 @@ import textwrap
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "check_provisional_fields.py"
+WORKFLOW = REPO / ".github" / "workflows" / "provisional-fields.yml"
+# A field that exists in the real .proto files.
+REAL_MESSAGE, REAL_FIELD = "openddil.regional.v1.RegionFleetSummary", "region_id"
 
 PROTO = '''
 syntax = "proto3";
@@ -62,11 +66,79 @@ def run(tree, content, *flags):
     return r.returncode, r.stdout, r.stderr
 
 
-def test_real_file_validates_and_release_passes():
-    for flags in ([], ["--release"]):
-        r = subprocess.run([sys.executable, "-I", str(SCRIPT), *flags],
-                           capture_output=True, text=True, cwd="/")
-        assert r.returncode == 0, r.stdout + r.stderr
+def run_files(f, root, *flags):
+    r = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), "--file", str(f),
+         "--proto-root", str(root), *flags],
+        capture_output=True, text=True)
+    return r.returncode, r.stdout, r.stderr
+
+
+def test_real_file_validates():
+    # Validate mode only: the tests run on every pull request, and a pull
+    # request may list a provisional field. The release refusal is tested on
+    # fixtures below and runs in the tag workflow, never here.
+    r = subprocess.run([sys.executable, "-I", str(SCRIPT)],
+                       capture_output=True, text=True, cwd="/")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_a_pull_request_that_lists_a_real_field_passes(tmp_path):
+    # The list as a pull request following the rules would leave it: one
+    # entry naming a field in the real .proto files. Every mode that runs on
+    # a pull request or a main push passes; only a v tag refuses it.
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields:\n" + entry(REAL_MESSAGE, REAL_FIELD))
+    root = REPO / "proto"
+    for flags in ([], ["--ref", "refs/pull/1/merge"],
+                  ["--ref", "refs/heads/main"]):
+        code, out, err = run_files(f, root, *flags)
+        assert code == 0, (flags, out, err)
+        assert "1 listed" in out
+    assert run_files(f, root, "--ref", "refs/tags/v1.0.0")[0] == 1
+
+
+def test_the_parser_reads_the_real_protos():
+    sys.path.insert(0, str(SCRIPT.parent))
+    try:
+        import check_provisional_fields as cpf
+    finally:
+        sys.path.pop(0)
+    found, problems = cpf.collect_fields(REPO / "proto")
+    assert problems == []
+    assert (REAL_MESSAGE, REAL_FIELD) in found
+
+
+@pytest.mark.parametrize("ref,code", [
+    ("refs/tags/v1.0.0", 1),
+    ("refs/tags/v", 1),
+    ("refs/tags/release-1", 0),
+    ("refs/tags/1.0.0", 0),
+    ("refs/heads/main", 0),
+    ("refs/heads/v1", 0),
+    ("refs/pull/7/merge", 0),
+    ("", 0),
+])
+def test_the_ref_picks_the_mode(tree, ref, code):
+    assert run(tree, "fields:\n" + entry(), "--ref", ref)[0] == code
+    assert run(tree, "fields: []\n", "--ref", ref)[0] == 0
+
+
+def test_release_and_ref_together_are_refused(tree):
+    assert run(tree, "fields: []\n", "--release", "--ref", "refs/heads/main")[0] == 2
+
+
+def test_the_workflow_leaves_the_mode_to_the_script():
+    wf = yaml.safe_load(WORKFLOW.read_text())
+    assert wf["permissions"] == {"contents": "read"}
+    steps = wf["jobs"]["check"]["steps"]
+    runs = [s["run"].strip() for s in steps
+            if "check_provisional_fields" in s.get("run", "")]
+    assert runs == ['python3 scripts/check_provisional_fields.py --ref "$GITHUB_REF"']
+    # A v tag push must reach the job whatever the commit changed.
+    on = wf[True] if True in wf else wf["on"]
+    assert on["push"]["tags"] == ["v*"]
+    assert "paths" not in on["push"]
 
 
 def test_empty_list(tree):
@@ -160,3 +232,39 @@ def test_field_in_different_message(tree):
 
 def test_release_with_invalid_file_exits_2(tree):
     bad(tree, "fields:\n" + entry(field="absent"), "entry 0", "--release")
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_missing_file_exits_2(tree, flags):
+    tmp, root = tree
+    code, _, err = run_files(tmp / "absent.yaml", root, *flags)
+    assert code == 2 and "cannot be read" in err
+
+
+@pytest.mark.parametrize("content,needle", [
+    ("", "'fields' is missing"),
+    ("fields:\n", "'fields' is not a list"),
+    ("fields: null\n", "'fields' is not a list"),
+])
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_empty_file_or_null_fields_exits_2(tree, content, needle, flags):
+    bad(tree, content, needle, *flags)
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_non_utf8_file_exits_2(tree, flags):
+    tmp, root = tree
+    f = tmp / "pf.yaml"
+    f.write_bytes(b"fields: []\n# \xff\xfe\n")
+    code, _, err = run_files(f, root, *flags)
+    assert code == 2, err
+    assert "UTF-8" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_non_utf8_proto_exits_2(tree, flags):
+    tmp, root = tree
+    (root / "broken.proto").write_bytes(b"message B { string x = 1; } // \xff\n")
+    code, _, err = run(tree, "fields:\n" + entry(), *flags)
+    assert code == 2, err
+    assert "broken.proto" in err and "UTF-8" in err and "Traceback" not in err

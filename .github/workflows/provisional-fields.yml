@@ -6,6 +6,13 @@ name: Provisional fields
 # pushes to main only validate the file (every entry must name a real
 # field). This is a separate workflow so that a failing release gate does
 # not sit inside the test workflow and is not mistaken for a test failure.
+#
+# The script picks the mode from the ref it is given (--ref): a tag starting
+# with v is a release, anything else only validates. A tag that does not
+# start with v is not gated. Nothing in this repository builds or publishes
+# a release, so a refused tag run shows red and stops nothing by itself;
+# where the gate should stop a build is an open question for the project
+# owner.
 
 # The push trigger has no paths filter, on purpose: a release tag must run
 # this check whatever the tagged commit changed, and the job takes seconds.
@@ -21,6 +28,9 @@ on:
       - '.github/workflows/provisional-fields.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -35,10 +45,4 @@ jobs:
         run: python -m pip install pyyaml
 
       - name: Check provisional fields
-        shell: bash
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            python3 scripts/check_provisional_fields.py --release
-          else
-            python3 scripts/check_provisional_fields.py
-          fi
+        run: python3 scripts/check_provisional_fields.py --ref "$GITHUB_REF"

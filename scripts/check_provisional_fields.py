@@ -2,8 +2,8 @@
 """Check the tracked list of provisional proto fields.
 
 Usage:
-    python3 scripts/check_provisional_fields.py [--release] [--file PATH]
-                                                [--proto-root DIR]
+    python3 scripts/check_provisional_fields.py [--release | --ref REF]
+                                                [--file PATH] [--proto-root DIR]
 
 Defaults are proto/provisional-fields.yaml and proto, relative to the repo
 root (found from this script's location), so the script runs from any cwd.
@@ -16,10 +16,21 @@ under the proto root.
 
 With --release, a valid file that lists any entry is refused.
 
+--ref takes a git ref, such as the workflow's GITHUB_REF, and picks the mode
+from it: a tag starting with v (refs/tags/v...) is checked as a release,
+anything else only validated. This is the one place that choice is made. A
+tag that does not start with v is not gated.
+
+Nothing in this repository builds or publishes a release, so a refused tag
+run shows red and stops nothing by itself. A provisional field that is not
+listed is not caught: the check compares the list with the .proto files and
+does not look for unlisted fields.
+
 Exit codes:
     0  pass (validate mode, or release with an empty list)
     1  release refused: the list has entries
-    2  invalid file (one line per problem on stderr)
+    2  invalid file, or a file or .proto that cannot be read as UTF-8
+       (one line per problem on stderr)
 """
 import argparse
 import re
@@ -33,6 +44,7 @@ ALLOWED_RECORDS = ("ADR-0051", "ADR-0052", "ADR-0053")
 KEYS = ("message", "field", "binding_owed_by", "added_by")
 
 REPO = Path(__file__).resolve().parent.parent
+RELEASE_REF_PREFIX = "refs/tags/v"
 
 _FIELD_RE = re.compile(
     r"^(?:(?:optional|repeated|required)\s+)?"
@@ -101,19 +113,32 @@ def parse_proto(text):
     return found
 
 
+def is_release_ref(ref):
+    """True when a git ref names a release tag: refs/tags/v..."""
+    return ref.startswith(RELEASE_REF_PREFIX)
+
+
 def collect_fields(proto_root):
-    found = set()
-    for p in sorted(Path(proto_root).rglob("*.proto")):
-        found |= parse_proto(p.read_text(encoding="utf-8"))
-    return found
+    """Return (pairs, problems); a .proto that is not UTF-8 is a problem."""
+    found, problems = set(), []
+    root = Path(proto_root)
+    for p in sorted(root.rglob("*.proto")):
+        try:
+            text = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            problems.append(f"proto: {p.relative_to(root)} cannot be read "
+                            f"as UTF-8 text ({type(e).__name__})")
+            continue
+        found |= parse_proto(text)
+    return found, problems
 
 
 def validate(path, proto_root):
     """Return (entries, problems)."""
     try:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as e:
-        return [], [f"file: cannot be read as YAML ({type(e).__name__})"]
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
+        return [], [f"file: cannot be read as UTF-8 YAML ({type(e).__name__})"]
     if not isinstance(data, dict) or "fields" not in data:
         return [], ["file: top-level key 'fields' is missing"]
     entries = data["fields"]
@@ -147,7 +172,9 @@ def validate(path, proto_root):
                             f"{msg}.{fld}")
         seen.add((msg, fld))
         if known is None:
-            known = collect_fields(proto_root)
+            known, proto_problems = collect_fields(proto_root)
+            if proto_problems:
+                return entries, problems + proto_problems
         if (msg, fld) not in known:
             if not any(m == msg for m, _ in known):
                 problems.append(f"{tag}: message {msg} not found in "
@@ -160,7 +187,9 @@ def validate(path, proto_root):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--release", action="store_true")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--release", action="store_true")
+    mode.add_argument("--ref", help="a git ref; refs/tags/v... is a release")
     ap.add_argument("--file", default=str(REPO / "proto/provisional-fields.yaml"))
     ap.add_argument("--proto-root", default=str(REPO / "proto"))
     a = ap.parse_args(argv)
@@ -170,7 +199,8 @@ def main(argv=None):
             print(f"provisional-fields: {p}", file=sys.stderr)
         return 2
     n = len(entries)
-    if a.release:
+    release = a.release or (a.ref is not None and is_release_ref(a.ref))
+    if release:
         if n:
             print(f"provisional-fields: {n} provisional field(s) listed; "
                   "a release needs this file empty")

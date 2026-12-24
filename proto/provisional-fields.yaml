@@ -10,9 +10,15 @@
 #   - Remove the entry in the change that binds the field.
 #   - A release tag (v*) fails while any entry remains: the workflow
 #     .github/workflows/provisional-fields.yml, step "Check provisional
-#     fields", runs scripts/check_provisional_fields.py --release.
-#   - Pull requests only validate the file: every entry must name a field
-#     that exists in the .proto files.
+#     fields", runs scripts/check_provisional_fields.py with the tag's ref,
+#     which the script checks as a release. A tag that does not start with
+#     v is not gated.
+#   - Nothing in this repository builds or publishes a release, so a
+#     refused tag run shows red and stops nothing by itself.
+#   - Pull requests, pushes to main and the tests only validate the file:
+#     every entry must name a field that exists in the .proto files. A
+#     pull request that adds an entry passes.
+#   - A provisional field that is not listed here is not caught.
 #
 # Each entry has exactly four string keys:
 #   message          fully qualified message name (package, then message;
