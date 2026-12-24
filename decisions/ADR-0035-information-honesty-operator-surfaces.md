@@ -399,6 +399,13 @@ So the contract carries:
   producer that predates the field leaves it unset), `NONE`,
   `OPERATIONALLY_GREEN`, or `WITH_OTHER_FACTORS`. Severity is unchanged:
   the asset still reads `DEGRADED`.
+  - Unknown never reads as `NONE`. Fusion sets `UNSPECIFIED` when the
+    configuration status is not known: no configuration state yet,
+    `CONFIG_STATUS_UNSPECIFIED`, or a status it does not map.
+  - It also sets `UNSPECIFIED` when the asset would be green in operation
+    but an input could not be judged: telemetry with no sample time.
+  - `NONE` means the status is known and raises no factor: in compliance,
+    or a minor discrepancy.
 - `RegionFleetSummary.configuration_discrepancy_operationally_green`, an
   optional count of the region's assets in that state. It is counted
   beside the four buckets, not as a fifth: each counted asset stays in
