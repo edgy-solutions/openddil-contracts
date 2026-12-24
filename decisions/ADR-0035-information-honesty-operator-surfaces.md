@@ -234,17 +234,25 @@ yet", distinct from both `—` (probe down) and a number.* Not fixed here.
 
 **IH-2 — The CM-red / ops-green quadrant has no first-class rendering.**
 The `DEGRADED` cap in `rules.py` (2026-07-14) is an interim measure that
-keeps the CM factor from overclaiming, at the cost of collapsing
-*"operating under a configuration waiver"* into plain `DEGRADED`
-alongside genuinely degraded operation. The honest state exists in the
-domain and has no enum value; the follow-up is an explicit
-`OPERATING_WITH_CM_WAIVER` value so the quadrant is first-class at every
-tier. **This ADR does not claim the four quadrants are rendered
-distinctly today. Three of four are.** (Amended 2026-12-24: the state is
-named "configuration discrepancy, operationally green", carried as an
-added field and not as a new enum value, and it claims no waiver. The
-entry stays open until the tiers set the field and a surface renders it.
-See [Amendment 2026-12-24](#amendment-2026-12-24--ih-2s-state-named-no-waiver-claimed).)
+keeps the CM factor from overclaiming, at the cost of collapsing one
+state into plain `DEGRADED` alongside genuinely degraded operation: the
+configuration status is a major discrepancy or not mission capable, and
+every other factor is OK. That state is **configuration discrepancy,
+operationally green**. It claims no waiver: no authority's waiver
+stands behind it, and the data holds none. The contract carries it as
+an added field, not as a new severity or configuration status value:
+`AssetLogisticsStatus.configuration_discrepancy`, a
+`ConfigurationDiscrepancyState` whose value
+`CONFIGURATION_DISCREPANCY_STATE_OPERATIONALLY_GREEN` names it, while
+the asset's severity still reads `DEGRADED`. Each region counts its
+assets in that state in
+`RegionFleetSummary.configuration_discrepancy_operationally_green`,
+beside its four buckets and not as a fifth. **This ADR does not claim
+the four quadrants are rendered distinctly today. Three of four are.**
+The entry stays open until fusion sets the field, the regional
+aggregator counts it, and an operator surface renders the state. See
+[Amendment 2026-12-24](#amendment-2026-12-24--ih-2s-state-named-no-waiver-claimed)
+for why it is a field and not an enum value.
 
 `Status: open`
 

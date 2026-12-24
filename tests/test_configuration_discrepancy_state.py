@@ -11,6 +11,21 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "gen" / "python"))
 
 
+def _kind(field):
+    """A field's type as the .proto file spells it, and whether it tracks
+    presence (an `optional` scalar, or a message)."""
+    from google.protobuf.descriptor import FieldDescriptor as FD
+
+    if field.message_type is not None:
+        name = field.message_type.full_name
+    elif field.enum_type is not None:
+        name = field.enum_type.full_name
+    else:
+        name = {FD.TYPE_STRING: "string", FD.TYPE_UINT32: "uint32"}.get(
+            field.type, f"scalar type {field.type}")
+    return name, field.has_presence
+
+
 def test_the_state_has_four_values_and_unset_reads_unspecified():
     from openddil.logistics.v1 import logistics_status_pb2 as ls
 
@@ -31,6 +46,10 @@ def test_the_field_is_number_24_and_round_trips_beside_a_degraded_severity():
 
     field = ls.AssetLogisticsStatus.DESCRIPTOR.fields_by_name["configuration_discrepancy"]
     assert field.number == 24
+    # An enum of its own, not a severity or a configuration status, and
+    # with no presence: unset reads as UNSPECIFIED, "not assessed".
+    assert not field.is_repeated
+    assert _kind(field) == ("openddil.logistics.v1.ConfigurationDiscrepancyState", False)
 
     msg = ls.AssetLogisticsStatus(
         asset_id="asset-x",
@@ -73,13 +92,23 @@ def test_the_region_count_tells_unset_from_zero():
 def test_the_region_count_is_the_one_field_added_and_no_other_moves():
     from openddil.regional.v1 import region_fleet_summary_pb2 as rf
 
-    # The fields as they were before the count, with their numbers. The
-    # count is added beside the buckets: none of them is renamed,
-    # renumbered or removed, and the count is the only new field.
+    # The fields as they were before the count, with their numbers, types
+    # and presence. The count is added beside the buckets: none of them is
+    # renamed, renumbered, retyped or removed, and the count is the only
+    # new field. It is an optional uint32, so unset tells from zero.
+    count = ("uint32", False)
     before = {
-        "region_id": 1, "nominal": 2, "degraded": 3, "critical": 4,
-        "non_operational": 5, "asset_count": 6, "observed_at": 7,
-        "destroyed": 8, "deactivated": 9, "removed": 10, "provenance": 20,
+        "region_id": (1, ("string", False)),
+        "nominal": (2, count), "degraded": (3, count), "critical": (4, count),
+        "non_operational": (5, count), "asset_count": (6, count),
+        "observed_at": (7, ("google.protobuf.Timestamp", True)),
+        "destroyed": (8, count), "deactivated": (9, count), "removed": (10, count),
+        "provenance": (20, ("openddil.telemetry.v1.Provenance", True)),
     }
-    now = {f.name: f.number for f in rf.RegionFleetSummary.DESCRIPTOR.fields}
-    assert now == {**before, "configuration_discrepancy_operationally_green": 11}
+    fields = rf.RegionFleetSummary.DESCRIPTOR.fields
+    assert not any(f.is_repeated for f in fields)
+    now = {f.name: (f.number, _kind(f)) for f in fields}
+    assert now == {
+        **before,
+        "configuration_discrepancy_operationally_green": (11, ("uint32", True)),
+    }
