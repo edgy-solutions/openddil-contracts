@@ -9,8 +9,9 @@ Defaults are proto/provisional-fields.yaml and proto, relative to the repo
 root (found from this script's location), so the script runs from any cwd.
 
 Validation (always), even when the list is empty: the proto root is a
-directory; every folder under it can be listed, and none is a link to a
-folder, which the walk would not follow; it holds at least one
+directory; every folder under it can be listed, none is a link to a
+folder, which the walk would not follow, and none is a link whose target
+is missing, whatever its name; it holds at least one
 .proto file; every .proto under it reads as UTF-8; and together they
 declare at least one field. The file parses, with no key repeated in any mapping and no
 merge key (<<), which could repeat a key unseen; `fields` is its only top-level key and is a list; each entry is a
@@ -37,8 +38,8 @@ Exit codes:
     0  pass (validate mode, or release with an empty list)
     1  release refused: the list has entries
     2  invalid file, a file or .proto that cannot be read as UTF-8, a proto
-       root that is missing, has a folder that cannot be listed or a link
-       to a folder, holds no
+       root that is missing, has a folder that cannot be listed, a link
+       to a folder or a link whose target is missing, holds no
        .proto file or holds only .proto files that declare no field, or an
        empty --ref (one line per problem on stderr)
 """
@@ -175,9 +176,13 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 
 def _walk_protos(root):
     """Return (sorted .proto paths, problems), one problem per folder that
-    cannot be listed and one per link to a folder. Path.rglob skips a
-    folder that cannot be listed with no error, and os.walk does not
-    follow a link to a folder, so the files behind either went unseen."""
+    cannot be listed, one per link to a folder and one per link whose
+    target is missing. Path.rglob skips a folder that cannot be listed with
+    no error, and os.walk does not follow a link to a folder, so the files
+    behind either went unseen. os.walk lists a link whose target is missing
+    among the file names, so it was dropped with no word unless its name
+    ended in .proto; it is named whatever its name, since what it pointed
+    to cannot be known."""
     protos, problems = [], []
 
     def unlisted(err):
@@ -195,8 +200,14 @@ def _walk_protos(root):
                 problems.append(f"proto: {link.relative_to(root)} under the "
                                 f"proto root is a link to a folder, which is "
                                 f"not followed")
-        protos.extend(Path(dirpath) / f for f in filenames
-                      if f.endswith(".proto"))
+        for f in filenames:
+            path = Path(dirpath) / f
+            if path.is_symlink() and not path.exists():
+                problems.append(f"proto: {path.relative_to(root)} under the "
+                                f"proto root is a link whose target is "
+                                f"missing")
+            elif f.endswith(".proto"):
+                protos.append(path)
     return sorted(protos), problems
 
 
@@ -208,7 +219,8 @@ def collect_fields(proto_root):
     declare no field: each would otherwise give no fields and no problem,
     so an empty list would pass. A folder under the root that cannot be
     listed is a problem too, and so is a link to a folder: the files in
-    either would go unseen.
+    either would go unseen. So is a link whose target is missing, whatever
+    its name.
     """
     found, problems = set(), []
     root = Path(proto_root)

@@ -514,6 +514,43 @@ def test_a_link_to_a_folder_alone_is_named_and_not_as_holding_no_proto(tmp_path)
     assert "declare no field" not in err
 
 
+# os.walk lists a link whose target is missing among the file names, so one
+# not named .proto was dropped with no word and the run passed. Each such
+# link is named and the run exits 2, whatever its name.
+@pytest.mark.parametrize("name", ["gone.proto", "gone.txt", "gone"])
+@pytest.mark.parametrize("content", ROOT_CONTENTS, ids=["empty-list", "one-entry"])
+@pytest.mark.parametrize("flags", ROOT_FLAGS)
+def test_a_link_whose_target_is_missing_is_named_whatever_its_name(tmp_path, content, flags, name):
+    f = tmp_path / "pf.yaml"
+    f.write_text(content)
+    root = tmp_path / "proto"
+    (root / "sub").mkdir(parents=True)
+    (root / "demo.proto").write_text(PROTO)
+    (root / "sub" / name).symlink_to(tmp_path / "removed" / name)
+    code, _, err = run_files(f, root, *flags)
+    assert code == 2, err
+    assert (f"proto: {Path('sub') / name} under the proto root is a link "
+            f"whose target is missing") in err
+    assert "cannot be read as UTF-8" not in err
+    assert "Traceback" not in err
+
+
+# A link to a .proto file whose target is there is still read: the field it
+# alone declares is found.
+def test_a_link_to_a_proto_file_is_still_read(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields:\n" + entry(message="more.v1.Outer"))
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "demo.proto").write_text(PROTO)
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "more.proto").write_text(PROTO.replace("demo.v1", "more.v1"))
+    (root / "more.proto").symlink_to(tmp_path / "elsewhere" / "more.proto")
+    code, out, err = run_files(f, root)
+    assert code == 0, err
+    assert "1 listed" in out
+
+
 # A key given by a merge key and by the entry itself is not a repeat in the
 # node, and safe_load keeps the entry's own: here the second entry would read
 # as Outer.many and pass. Merge keys are refused outright.
