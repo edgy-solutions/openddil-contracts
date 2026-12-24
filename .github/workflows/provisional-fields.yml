@@ -2,7 +2,7 @@ name: Provisional fields
 
 # Gates the release build. A release tag (v*) must not pass while any proto
 # field is listed as provisional in proto/provisional-fields.yaml, so a tag
-# run uses --release and fails while the file has entries. Pull requests and
+# run is checked as a release and fails while the file has entries. Pull requests and
 # pushes to main only validate the file (every entry must name a real
 # field). This is a separate workflow so that a failing release gate does
 # not sit inside the test workflow and is not mistaken for a test failure.

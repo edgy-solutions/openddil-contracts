@@ -8,7 +8,9 @@ Usage:
 Defaults are proto/provisional-fields.yaml and proto, relative to the repo
 root (found from this script's location), so the script runs from any cwd.
 
-Validation (always): the file parses, `fields` is a list, each entry is a
+Validation (always): every .proto under the proto root reads as UTF-8,
+even when the list is empty; the file parses, with no key repeated in any
+mapping; `fields` is its only top-level key and is a list; each entry is a
 mapping with exactly the keys message, field, binding_owed_by and added_by,
 each a non-empty string; binding_owed_by is in ALLOWED_RECORDS; no
 (message, field) pair repeats; and each pair exists in the .proto files
@@ -19,7 +21,9 @@ With --release, a valid file that lists any entry is refused.
 --ref takes a git ref, such as the workflow's GITHUB_REF, and picks the mode
 from it: a tag starting with v (refs/tags/v...) is checked as a release,
 anything else only validated. This is the one place that choice is made. A
-tag that does not start with v is not gated.
+tag that does not start with v is not gated. An empty ref is refused (exit
+2), because it cannot tell a release from a branch. With neither flag the
+list is only validated, for a local run.
 
 Nothing in this repository builds or publishes a release, so a refused tag
 run shows red and stops nothing by itself. A provisional field that is not
@@ -29,8 +33,8 @@ does not look for unlisted fields.
 Exit codes:
     0  pass (validate mode, or release with an empty list)
     1  release refused: the list has entries
-    2  invalid file, or a file or .proto that cannot be read as UTF-8
-       (one line per problem on stderr)
+    2  invalid file, a file or .proto that cannot be read as UTF-8, or an
+       empty --ref (one line per problem on stderr)
 """
 import argparse
 import re
@@ -118,6 +122,31 @@ def is_release_ref(ref):
     return ref.startswith(RELEASE_REF_PREFIX)
 
 
+class RepeatedKey(yaml.YAMLError):
+    """A key appears twice in one mapping; safe_load would keep the last."""
+
+    def __init__(self, line):
+        super().__init__(f"a key repeated in one mapping (line {line})")
+        self.line = line
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that refuses a key repeated in one mapping."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                repeated = key in seen
+                seen.add(key)
+            except TypeError:  # an unhashable key; the base loader refuses it
+                repeated = False
+            if repeated:
+                raise RepeatedKey(key_node.start_mark.line + 1)
+        return super().construct_mapping(node, deep=deep)
+
+
 def collect_fields(proto_root):
     """Return (pairs, problems); a .proto that is not UTF-8 is a problem."""
     found, problems = set(), []
@@ -134,17 +163,30 @@ def collect_fields(proto_root):
 
 
 def validate(path, proto_root):
-    """Return (entries, problems)."""
+    """Return (entries, problems).
+
+    The .proto files are read first, so one that cannot be read is a problem
+    even when the list is empty.
+    """
+    known, proto_problems = collect_fields(proto_root)
+    if proto_problems:
+        return [], proto_problems
     try:
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        data = yaml.load(Path(path).read_text(encoding="utf-8"),
+                         Loader=_UniqueKeyLoader)
+    except RepeatedKey as e:
+        return [], [f"file: {e}"]
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
         return [], [f"file: cannot be read as UTF-8 YAML ({type(e).__name__})"]
     if not isinstance(data, dict) or "fields" not in data:
         return [], ["file: top-level key 'fields' is missing"]
+    other = [str(k) for k in data if k != "fields"]
+    if other:
+        return [], [f"file: unexpected top-level key(s) {', '.join(other)}"]
     entries = data["fields"]
     if not isinstance(entries, list):
         return [], ["file: 'fields' is not a list"]
-    problems, seen, known = [], set(), None
+    problems, seen = [], set()
     for i, e in enumerate(entries):
         tag = f"entry {i}"
         if not isinstance(e, dict):
@@ -171,10 +213,6 @@ def validate(path, proto_root):
             problems.append(f"{tag}: duplicate of an earlier entry for "
                             f"{msg}.{fld}")
         seen.add((msg, fld))
-        if known is None:
-            known, proto_problems = collect_fields(proto_root)
-            if proto_problems:
-                return entries, problems + proto_problems
         if (msg, fld) not in known:
             if not any(m == msg for m, _ in known):
                 problems.append(f"{tag}: message {msg} not found in "
@@ -193,6 +231,10 @@ def main(argv=None):
     ap.add_argument("--file", default=str(REPO / "proto/provisional-fields.yaml"))
     ap.add_argument("--proto-root", default=str(REPO / "proto"))
     a = ap.parse_args(argv)
+    if a.ref is not None and not a.ref.strip():
+        print("provisional-fields: ref: empty; it cannot tell a release "
+              "from a branch", file=sys.stderr)
+        return 2
     entries, problems = validate(a.file, a.proto_root)
     if problems:
         for p in problems:

@@ -117,11 +117,18 @@ def test_the_parser_reads_the_real_protos():
     ("refs/heads/main", 0),
     ("refs/heads/v1", 0),
     ("refs/pull/7/merge", 0),
-    ("", 0),
 ])
 def test_the_ref_picks_the_mode(tree, ref, code):
     assert run(tree, "fields:\n" + entry(), "--ref", ref)[0] == code
     assert run(tree, "fields: []\n", "--ref", ref)[0] == 0
+
+
+@pytest.mark.parametrize("ref", ["", " "])
+def test_an_empty_ref_is_refused(tree, ref):
+    for content in ("fields: []\n", "fields:\n" + entry()):
+        code, _, err = run(tree, content, "--ref", ref)
+        assert code == 2, err
+        assert "ref: empty" in err
 
 
 def test_release_and_ref_together_are_refused(tree):
@@ -268,3 +275,30 @@ def test_non_utf8_proto_exits_2(tree, flags):
     code, _, err = run(tree, "fields:\n" + entry(), *flags)
     assert code == 2, err
     assert "broken.proto" in err and "UTF-8" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"], ["--ref", "refs/heads/main"]])
+def test_non_utf8_proto_exits_2_with_an_empty_list(tree, flags):
+    tmp, root = tree
+    (root / "broken.proto").write_bytes(b"message B { string x = 1; } // \xff\n")
+    code, _, err = run(tree, "fields: []\n", *flags)
+    assert code == 2, err
+    assert "broken.proto" in err and "UTF-8" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_a_repeated_fields_key_is_refused(tree, flags):
+    # safe_load keeps the last one, so this file would read as an empty list.
+    bad(tree, "fields:\n" + entry() + "fields: []\n",
+        "key repeated in one mapping (line 6)", *flags)
+
+
+def test_a_key_repeated_inside_an_entry_is_refused(tree):
+    c = "fields:\n" + entry() + "    field: other\n"
+    bad(tree, c, "key repeated in one mapping (line 6)")
+
+
+@pytest.mark.parametrize("flags", [[], ["--release"]])
+def test_an_unknown_top_level_key_is_refused(tree, flags):
+    bad(tree, "fields: []\nfeilds:\n" + entry(),
+        "unexpected top-level key(s) feilds", *flags)
