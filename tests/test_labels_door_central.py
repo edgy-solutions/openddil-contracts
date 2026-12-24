@@ -607,3 +607,23 @@ def test_a_refused_map_leaves_no_log_line_naming_a_value(caplog):
     with caplog.at_level(logging.DEBUG):
         assert list(_doors(held).values()) == [MALFORMED] * 5
     assert "PLANTED-zq7-MARKER" not in caplog.text
+
+
+@pytest.mark.parametrize("case", sorted(BAD_ENTRIES))
+def test_the_read_helpers_and_the_doors_agree_on_each_malformed_map(caplog, case):
+    # One map, both families: each read helper gives its empty answer with one
+    # warning line, and each door refuses, writing none.
+    held = {A: make(A, EARLY, roles=["supervisor"]), B: BAD_ENTRIES[case]()}
+    caplog.set_level(logging.WARNING, logger=LOGGER)
+    assert newest_declaring(held, DRH) is None
+    _one(caplog, "newest_declaring", "policy_malformed")
+    assert declared_dimensions(held) == ()
+    _one(caplog, "declared_dimensions", "policy_malformed")
+    assert central_dimensions(held, A, "supervisor") == ()
+    _one(caplog, "central_dimensions", "policy_malformed")
+    assert is_central(held, A, "supervisor") is False
+    _one(caplog, "is_central", "policy_malformed")
+    assert _doors(held) == dict.fromkeys(
+        ["check_dims", "site, carried", "site, not carried", "withdrawal", "withdrawal of nothing"], MALFORMED
+    )
+    assert _lines(caplog) == []
