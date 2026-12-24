@@ -9,7 +9,8 @@ Defaults are proto/provisional-fields.yaml and proto, relative to the repo
 root (found from this script's location), so the script runs from any cwd.
 
 Validation (always), even when the list is empty: the proto root is a
-directory; every folder under it can be listed; it holds at least one
+directory; every folder under it can be listed, and none is a link to a
+folder, which the walk would not follow; it holds at least one
 .proto file; every .proto under it reads as UTF-8; and together they
 declare at least one field. The file parses, with no key repeated in any mapping and no
 merge key (<<), which could repeat a key unseen; `fields` is its only top-level key and is a list; each entry is a
@@ -36,7 +37,8 @@ Exit codes:
     0  pass (validate mode, or release with an empty list)
     1  release refused: the list has entries
     2  invalid file, a file or .proto that cannot be read as UTF-8, a proto
-       root that is missing, has a folder that cannot be listed, holds no
+       root that is missing, has a folder that cannot be listed or a link
+       to a folder, holds no
        .proto file or holds only .proto files that declare no field, or an
        empty --ref (one line per problem on stderr)
 """
@@ -173,7 +175,9 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 
 def _walk_protos(root):
     """Return (sorted .proto paths, problems), one problem per folder that
-    cannot be listed. Path.rglob skips such a folder with no error."""
+    cannot be listed and one per link to a folder. Path.rglob skips a
+    folder that cannot be listed with no error, and os.walk does not
+    follow a link to a folder, so the files behind either went unseen."""
     protos, problems = [], []
 
     def unlisted(err):
@@ -185,6 +189,12 @@ def _walk_protos(root):
 
     for dirpath, dirnames, filenames in os.walk(root, onerror=unlisted):
         dirnames.sort()
+        for d in dirnames:
+            link = Path(dirpath) / d
+            if link.is_symlink():
+                problems.append(f"proto: {link.relative_to(root)} under the "
+                                f"proto root is a link to a folder, which is "
+                                f"not followed")
         protos.extend(Path(dirpath) / f for f in filenames
                       if f.endswith(".proto"))
     return sorted(protos), problems
@@ -197,7 +207,8 @@ def collect_fields(proto_root):
     not a directory, holds no .proto file, or holds .proto files that
     declare no field: each would otherwise give no fields and no problem,
     so an empty list would pass. A folder under the root that cannot be
-    listed is a problem too: the files in it would go unseen.
+    listed is a problem too, and so is a link to a folder: the files in
+    either would go unseen.
     """
     found, problems = set(), []
     root = Path(proto_root)

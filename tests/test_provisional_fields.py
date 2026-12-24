@@ -459,6 +459,61 @@ def test_an_unlistable_proto_root_is_named(tmp_path):
     assert "proto: the proto root cannot be listed (PermissionError)" in err
 
 
+# os.walk does not follow a link to a folder, so the .proto files behind a
+# linked folder went unseen and a field elsewhere let the run pass. Each such
+# link is named and the run exits 2, whether it points inside the proto root
+# or outside it.
+@pytest.mark.parametrize("target", ["outside", "inside"])
+@pytest.mark.parametrize("content", ROOT_CONTENTS, ids=["empty-list", "one-entry"])
+@pytest.mark.parametrize("flags", ROOT_FLAGS)
+def test_a_link_to_a_folder_beside_a_field_is_refused(tmp_path, content, flags, target):
+    f = tmp_path / "pf.yaml"
+    f.write_text(content)
+    root = tmp_path / "proto"
+    root.mkdir()
+    (root / "demo.proto").write_text(PROTO)
+    if target == "outside":
+        dest = tmp_path / "elsewhere"
+    else:
+        dest = root / "real"
+    dest.mkdir()
+    (dest / "more.proto").write_text(PROTO.replace("demo.v1", "more.v1"))
+    (root / "linked").symlink_to(dest, target_is_directory=True)
+    code, _, err = run_files(f, root, *flags)
+    assert code == 2, err
+    assert ("proto: linked under the proto root is a link to a folder, "
+            "which is not followed") in err
+    assert "Traceback" not in err
+
+
+def test_a_nested_link_to_a_folder_is_named_by_its_path(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    (root / "sub").mkdir(parents=True)
+    (root / "sub" / "demo.proto").write_text(PROTO)
+    (tmp_path / "elsewhere").mkdir()
+    (root / "sub" / "linked").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert f"proto: {Path('sub') / 'linked'} under the proto root is a link to a folder" in err
+
+
+def test_a_link_to_a_folder_alone_is_named_and_not_as_holding_no_proto(tmp_path):
+    f = tmp_path / "pf.yaml"
+    f.write_text("fields: []\n")
+    root = tmp_path / "proto"
+    root.mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "more.proto").write_text(PROTO)
+    (root / "linked").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    code, _, err = run_files(f, root)
+    assert code == 2, err
+    assert "linked under the proto root is a link to a folder" in err
+    assert "holds no .proto file" not in err
+    assert "declare no field" not in err
+
+
 # A key given by a merge key and by the entry itself is not a repeat in the
 # node, and safe_load keeps the entry's own: here the second entry would read
 # as Outer.many and pass. Merge keys are refused outright.
