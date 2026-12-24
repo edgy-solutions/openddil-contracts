@@ -73,6 +73,12 @@ jobs:
           PINS_OUT="$RUNNER_TEMP/pins.txt" ./scripts/check-decision-indexes.sh
           cat "$RUNNER_TEMP/pins.txt"
 
+      # Its own step, never a part of the index script: that script's output is
+      # compared line for line with the export kit's copy of it, which knows
+      # nothing of the evidence index.
+      - name: Check the evidence index
+        run: python3 scripts/evidence-index.py --check
+
       - name: Each cited iagent file exists at the pinned commit
         shell: bash
         run: |

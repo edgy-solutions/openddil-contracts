@@ -3,7 +3,8 @@ test_evidence_index.py — decisions/EVIDENCE-INDEX.md (ADR-0037, gap VE-1) is g
 and checked for shape where it cannot.
 
 scripts/evidence-index.py regenerates the finding-document table and checks the hand table's rows;
-scripts/check-decision-indexes.sh runs it as check 5. Hermetic: temp copies of decisions/ and scripts/,
+the decision-indexes workflow runs it as a step of its own, and scripts/check-decision-indexes.sh never
+runs it. Hermetic: temp copies of decisions/ and scripts/,
 the script run as a subprocess. No row is checked for truth, and these tests do not pretend otherwise.
 
 The bash used is OPENDDIL_BASH if set, else the first `bash` on PATH.
@@ -83,10 +84,13 @@ def test_the_real_tree_passes_check():
     assert "0 fleet row(s)" in r.stdout
 
 
-def test_the_real_tree_passes_the_index_script():
+def test_the_real_tree_passes_the_index_script_and_the_evidence_check():
     r = subprocess.run([BASH, str(INDEX)], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "evidence index" in r.stdout
+    assert "evidence index" not in r.stdout
+    r = run(ROOT, "--check")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.startswith("evidence index clean:")
 
 
 def test_a_new_finding_document_without_regeneration_fails_and_the_diff_names_it(tmp_path):
@@ -218,18 +222,36 @@ def test_a_duplicated_marker_fails(tmp_path):
     assert run(t, "--check").returncode == 1
 
 
-def test_the_index_script_fails_on_a_stale_index(tmp_path):
-    t = tree(tmp_path)
+def _stale(t):
+    """Add a finding document the README lists and the evidence index does not."""
     doc(t, "AUDIT-2099-01-01-x.md", "# Audit x\n")
     readme = t / "decisions" / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8") + "\n- [AUDIT-2099-01-01-x.md](AUDIT-2099-01-01-x.md)\n",
                       encoding="utf-8")
-    r = subprocess.run([BASH, str(t / "scripts" / "check-decision-indexes.sh")], capture_output=True, text=True)
+
+
+def test_a_stale_index_fails_the_check_and_a_rewrite_clears_it(tmp_path):
+    t = tree(tmp_path)
+    _stale(t)
+    r = run(t, "--check")
     assert r.returncode == 1, r.stdout + r.stderr
-    assert "evidence" in r.stdout.lower()
-    run(t, "--write")
+    assert "evidence-index.py --write" in r.stdout
+    assert run(t, "--write").returncode == 0
+    assert run(t, "--check").returncode == 0
+
+
+def test_the_index_script_neither_runs_nor_names_the_evidence_index(tmp_path):
+    """The export kit carries its own copy of the index script, and a test there compares the two
+    outputs line for line. So the evidence index must not change what the index script prints or
+    returns: a stale evidence index is the other check's finding."""
+    text = INDEX.read_text(encoding="utf-8").lower()
+    assert "evidence-index" not in text and "evidence index" not in text
+    t = tree(tmp_path)
+    _stale(t)
+    assert run(t, "--check").returncode == 1
     r = subprocess.run([BASH, str(t / "scripts" / "check-decision-indexes.sh")], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+    assert "evidence index" not in (r.stdout + r.stderr).lower()
 
 
 def _wf():
@@ -245,6 +267,16 @@ def test_the_workflow_path_lists_name_both_new_files_and_the_pytest_step_runs_th
     pytest_runs = [s["run"] for s in steps if "pytest -q" in s.get("run", "")]
     assert any("tests/test_evidence_index.py" in r and "tests/test_iagent_citation_pins.py" in r
                for r in pytest_runs)
+
+
+def test_the_workflow_checks_the_evidence_index_in_one_step_of_its_own():
+    steps = _wf()["jobs"]["check"]["steps"]
+    mine = [s for s in steps if "evidence-index.py" in s.get("run", "")]
+    assert len(mine) == 1, mine
+    assert mine[0]["run"].strip() == "python3 scripts/evidence-index.py --check"
+    assert "if" not in mine[0] and "continue-on-error" not in mine[0]
+    index_step = next(s for s in steps if "check-decision-indexes.sh" in s.get("run", ""))
+    assert "evidence" not in index_step["run"]
 
 
 # ---- the Site column and the fleet-claims table (ADR-0037 VE-5) ----
