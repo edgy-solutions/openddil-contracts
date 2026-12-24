@@ -77,9 +77,10 @@ def run_files(f, root, *flags):
 
 
 def test_real_file_validates():
-    # Validate mode only: the tests run on every pull request, and a pull
-    # request may list a provisional field. The release refusal is tested on
-    # fixtures below and runs in the tag workflow, never here.
+    # This test runs validate mode only: the tests run on every pull request,
+    # and a pull request may list a provisional field. The real file is also
+    # run as a release further down, in a test that expects the refusal and
+    # each listed release-kind name in it.
     r = subprocess.run([sys.executable, "-I", str(SCRIPT)],
                        capture_output=True, text=True, cwd="/")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -878,7 +879,13 @@ def test_the_real_file_is_refused_in_a_release(flags):
     code, out, _ = run_real(*flags)
     assert code == 1
     assert f"{n} provisional field(s) and {k} kind field name(s) listed" in out
-    assert "  kind WorkRelease.answers_event (binding owed by ADR-0052" in out
+    lines = out.splitlines()
+    for name in KIND_NAMES:
+        line = (f"  kind WorkRelease.{name} (binding owed by ADR-0052, "
+                "added by feat/work-release-kind)")
+        assert lines.count(line) == 1, name
+    assert sum(ln.startswith("  kind WorkRelease.") for ln in lines) \
+        == len(KIND_NAMES)
 
 
 def test_a_kind_entry_alone_passes_validation_and_fails_a_release(tree):
