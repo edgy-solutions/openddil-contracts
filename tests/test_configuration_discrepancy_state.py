@@ -89,13 +89,50 @@ def test_the_region_count_tells_unset_from_zero():
     assert zero.configuration_discrepancy_operationally_green == 0
 
 
-def test_the_region_count_is_the_one_field_added_and_no_other_moves():
+def test_the_unknown_state_count_tells_unset_from_zero():
     from openddil.regional.v1 import region_fleet_summary_pb2 as rf
 
-    # The fields as they were before the count, with their numbers, types
-    # and presence. The count is added beside the buckets: none of them is
-    # renamed, renumbered, retyped or removed, and the count is the only
-    # new field. It is an optional uint32, so unset tells from zero.
+    name = "configuration_discrepancy_state_unknown"
+    assert rf.RegionFleetSummary.DESCRIPTOR.fields_by_name[name].number == 12
+
+    unset = rf.RegionFleetSummary.FromString(rf.RegionFleetSummary(region_id="r").SerializeToString())
+    assert not unset.HasField(name)
+
+    zero = rf.RegionFleetSummary(region_id="r", configuration_discrepancy_state_unknown=0)
+    zero = rf.RegionFleetSummary.FromString(zero.SerializeToString())
+    assert zero.HasField(name)
+    assert zero.configuration_discrepancy_state_unknown == 0
+
+
+def test_the_two_region_counts_are_independent_on_the_wire():
+    from openddil.regional.v1 import region_fleet_summary_pb2 as rf
+
+    both = rf.RegionFleetSummary(
+        region_id="r",
+        configuration_discrepancy_operationally_green=0,
+        configuration_discrepancy_state_unknown=3,
+    )
+    both = rf.RegionFleetSummary.FromString(both.SerializeToString())
+    assert both.HasField("configuration_discrepancy_operationally_green")
+    assert both.configuration_discrepancy_operationally_green == 0
+    assert both.HasField("configuration_discrepancy_state_unknown")
+    assert both.configuration_discrepancy_state_unknown == 3
+
+    only = rf.RegionFleetSummary(region_id="r", configuration_discrepancy_state_unknown=3)
+    only = rf.RegionFleetSummary.FromString(only.SerializeToString())
+    assert not only.HasField("configuration_discrepancy_operationally_green")
+    assert only.HasField("configuration_discrepancy_state_unknown")
+    assert only.configuration_discrepancy_state_unknown == 3
+
+
+def test_the_region_gains_two_counts_and_no_other_field_moves():
+    from openddil.regional.v1 import region_fleet_summary_pb2 as rf
+
+    # The fields other than the two counts, with their numbers, types and
+    # presence. The counts are added beside the buckets: none of the others
+    # is renamed, renumbered, retyped or removed, and the two counts are the
+    # only added fields. Each is an optional uint32, so unset tells from
+    # zero.
     count = ("uint32", False)
     before = {
         "region_id": (1, ("string", False)),
@@ -111,4 +148,5 @@ def test_the_region_count_is_the_one_field_added_and_no_other_moves():
     assert now == {
         **before,
         "configuration_discrepancy_operationally_green": (11, ("uint32", True)),
+        "configuration_discrepancy_state_unknown": (12, ("uint32", True)),
     }

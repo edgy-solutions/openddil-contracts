@@ -247,7 +247,11 @@ an added field, not as a new severity or configuration status value:
 the asset's severity still reads `DEGRADED`. Each region counts its
 assets in that state in
 `RegionFleetSummary.configuration_discrepancy_operationally_green`,
-beside its four buckets and not as a fifth. **This ADR does not claim
+beside its four buckets and not as a fifth. A second count,
+`RegionFleetSummary.configuration_discrepancy_state_unknown`, says how
+many of those assets have a state that is not known, so a reader can tell
+a region with no such asset from a region whose statuses carry no state.
+**This ADR does not claim
 the four quadrants are rendered distinctly today. Three of four are.**
 The entry stays open until fusion sets the field, the regional
 aggregator counts it, and an operator surface renders the state. See
@@ -430,6 +434,15 @@ So the contract carries:
   is in that state and when the statuses carry no state at all, from a
   fusion that predates the state or one that could not judge it. The
   count alone cannot tell those two apart.
+- `RegionFleetSummary.configuration_discrepancy_state_unknown`, an
+  optional count of the bucketed assets whose state is not known: the
+  status carries `UNSPECIFIED`, no logistics status has arrived, or the
+  value is one the aggregator does not know. A decommissioned asset is
+  counted when its state is not known. It is counted beside the buckets,
+  not as a fifth, and `asset_count` is unchanged. It is the count that
+  tells the two zeros above apart: both counts 0 means every state is
+  known and none is operationally green; the first 0 and this above 0
+  means some states are not known.
 
 `LogisticsSeverity` and `ConfigurationStatus` gain no value.
 

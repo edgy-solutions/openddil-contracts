@@ -80,8 +80,27 @@ message RegionFleetSummary {
   // the count reads 0 both when no asset is in that state and when the
   // statuses carry no state at all (a fusion that predates the state, or
   // one that could not judge it), so the count alone cannot tell those two
-  // apart. No waiver is claimed.
+  // apart. configuration_discrepancy_state_unknown (field 12) is the count
+  // that tells them apart. No waiver is claimed.
   optional uint32 configuration_discrepancy_operationally_green = 11;
+
+  // ADR-0035 IH-2 (amended 2026-12-24): of the assets counted in the four
+  // buckets above (nominal, degraded, critical, non_operational), how many
+  // have a configuration-discrepancy state that is not known: the status
+  // carries CONFIGURATION_DISCREPANCY_STATE_UNSPECIFIED, or no logistics
+  // status has arrived for the asset, or the value is one this aggregator
+  // does not know. A decommissioned asset is in the non_operational bucket
+  // and is counted here when its state is not known. The count sits beside
+  // the buckets and is not a bucket: asset_count is unchanged. An
+  // aggregator that predates this field leaves it unset, which is how a
+  // reader tells "not counted" from zero. With this count, a reader can
+  // tell the two zeros of configuration_discrepancy_operationally_green
+  // (field 11) apart: field 11 is 0 and this is 0 means every bucketed
+  // asset's state is known and none is operationally green; field 11 is 0
+  // and this is above 0 means some states are not known. An asset with a
+  // terminal operational-status claim (destroyed, deactivated, removed) is
+  // in no bucket and in neither count.
+  optional uint32 configuration_discrepancy_state_unknown = 12;
 
   // Origin-node provenance (ADR-0023 Phase 6b §A/§B). Stamped by
   // faust-regional aggregator with producer_id="regional-aggregator",
