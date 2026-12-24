@@ -369,7 +369,7 @@ feedback vector were never affected.
 anticipated (§3) and constrained (C1, C2, C4), which is a different
 status from claimed.
 
-`Status: open`
+`Status: fixed 2026-08-15`
 
 **AE-2 — Machine-generated advisories already ship with no provenance.**
 **CORRECTED 2026-08-12 by AUDIT-2026-08-12 F1.** As first published this
@@ -401,6 +401,31 @@ units make advisory production configurable.
 *The original row's reasoning survives and was the useful part:* a bare
 string that already means the right thing in English is a strong
 attractor. It attracted before this ADR was written.
+
+*Amended 2026-12-23 (anchors: `openddil-contracts` b3ced4d,
+`openddil-cm-service` 8228808 and `openddil-demo` 68522c6, all 2026-08-15;
+read on each default branch on 2026-12-23):* fixed. Machine-produced advice
+now carries provenance.
+`ConfigurationDiscrepancy.advisory_provenance` (`AdvisoryProvenance`,
+`discrepancy.proto`) holds the basis, the producer, its version, the config
+hash, the rule id and the inputs; the field's comment (line 147) says that
+absence means "no claim", never "human-authored" or "trusted". The analyzer
+declares its producer identity in `src/discrepancy/analyzer.py` from line 44
+and stamps basis `RULE` in the one function that every construction site
+goes through. The demo's `AdvisoryBadge` shows what produced the advice in
+the CM state card (`CmStateCard`), the HQ work orders (`HqWorkOrders`) and
+the regional work orders (`WorkOrders`); an absent badge reads as no claim.
+
+`ManualDiscrepancyRaised.recommended_action` (`cm_events.proto`), the second
+of "the existing two fields" above, is still a bare `string`, and the rows
+it feeds carry no provenance, which the wire reads as "no claim". That is by
+design: one list holds findings raised by people and by external systems
+(`src/events/asset_cm.py` lines 571 and 621,
+`src/as_maintained/persistence_model.py` line 179), so the service cannot
+honestly stamp them human. This row's finding was machine advice shipped
+with no provenance, and that is fixed. Whether advice from an external
+system should carry a stamp of its own is a different subject, and would be
+a new finding (ADR-0037 section 7a).
 
 `Status: open`
 

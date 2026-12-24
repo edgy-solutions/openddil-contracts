@@ -13,7 +13,7 @@ Phases: 7 measured, 9 built unmeasured, 8 accepted design, 5 proposed, 2 row.
 | StateDetection | Condition monitoring | measured | 2026-09-26, lab A, The pre-flight: derive stage: COMPLETING — edge-01 +100/+16, edge-02 +80/+12, region-east +180/+56 | templates/tier-node.yaml | ADR-0038 §1 | SV-3 |
 | HealthAssessment | Condition monitoring | built unmeasured | not measured | templates/tier-node.yaml | ADR-0038 §1 | SV-4 |
 | PrognosticAssessment | Condition monitoring | built unmeasured | not measured | templates/tier-node.yaml | ADR-0038 §3, ADR-0020 §decision | AE-4, SV-5 |
-| AdvisoryGeneration | Condition monitoring | built unmeasured | not measured | templates/tier-node.yaml | ADR-0038 §3 | AE-2, SV-6 |
+| AdvisoryGeneration | Condition monitoring | built unmeasured | not measured | templates/tier-node.yaml | ADR-0038 §3 | SV-6 |
 | InformationPresentation | Condition monitoring | measured | 2026-09-26, lab A, The pre-flight: shape sizes: TOTAL 85 KiB one client load; worst in-flight 194 KiB vs 256Mi limit | templates/tier-node.yaml | ADR-0032 §decision, ADR-0035 §decision | - |
 | DeclaredAnalyticUnits | Condition monitoring | proposed | not measured | - | ADR-0057 §1 | - |
 | HierarchicalAggregation | Hierarchy | measured | 2026-09-26, lab A, E. Severance, both dimensions: rollup 4 partials / 15 assets: was 3 / 14: ⚠ see FINDING-03 §3a | templates/regional.yaml | ADR-0022 §decision | SV-7 |
@@ -34,7 +34,7 @@ Phases: 7 measured, 9 built unmeasured, 8 accepted design, 5 proposed, 2 row.
 | OneIdentityPerThing | Data management | proposed | not measured | - | ADR-0056 §1, ADR-0056 §4 | - |
 | DeclaredCards | Operator interaction | proposed | not measured | - | ADR-0058 §1, ADR-0058 §2a | SV-15 |
 | SustainmentFeasibility | Anticipated | row | not measured | - | - | AE-3, AE-5, GD-10, SV-16 |
-| AdvisoryProvenance | Anticipated | row | not measured | - | - | AE-2, SV-17 |
+| AdvisoryProvenance | Anticipated | row | not measured | - | - | SV-17 |
 | OfflineIntentReconciliation | Anticipated | accepted design | not measured | - | ADR-0040 §4, ADR-0042 §1 | - |
 | FailureReporting | Anticipated | accepted design | not measured | - | ADR-0051 §1, ADR-0051 §6 | GD-15, SV-18 |
 | SafetyInterlockRefusal | Anticipated | accepted design | not measured | - | ADR-0052 §2, ADR-0052 §6 | GD-16, SV-19 |

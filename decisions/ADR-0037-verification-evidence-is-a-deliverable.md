@@ -302,6 +302,13 @@ construction rather than by luck. A comment can be an accurate historical
 record and a false present-tense claim at the same time; anchoring is the
 write-side rule that prevents the misread.
 
+### 7a. A finding is amended while it is about the same thing, and replaced when its subject changes
+
+- **Amend in place** when the finding is still about the same thing, and what was said about it turns out wrong, partly wrong or out of date. Keep the original words. Add a dated correction beneath them that names its anchor (section 7), and change the status line. ADR-0032 and GD-09 are the precedents.
+- **Replace** when what the finding is about has changed: a new chart version, a new deployment, a new site. Write a new finding. The old one keeps its text and gets the status line `superseded by <id>, <date>`.
+- **Nothing is deleted.** A row that no longer applies is closed with its reason and date, not removed. Its evidence artifacts are kept for as long as any claim rests on them. The evidence index (VE-1) records which claims rest on which artifact.
+- **The test of the rule:** a reader with only the document can tell, for each claim in it, when it was true and on what it rests.
+
 ## Registered gaps
 
 Where the position above is not yet the practice.
@@ -398,13 +405,17 @@ its correctly-identified twin. *Fix shape: the ladder is per-site and its
 per-site records are the evidence; the fleet claim is the conjunction of
 them, not an inference from one.*
 
-`Status: open`
+`Status: fixed 2026-12-23`
 
 **VE-6 — No stated retention or supersession rule.** Findings accumulate;
 none has been superseded yet. When the first one is, there is no
 convention for whether it is amended in place (as ADR-0032 and GD-09
 were) or replaced. The amend-in-place precedent is good and is currently
 a habit rather than a rule.
+
+*Amended 2026-12-23 (anchor: section 7a of this record):* fixed: the rule
+is now stated as section 7a. Amend in place while a finding is about the
+same thing, replace it when its subject changes, and delete nothing.
 
 `Status: open`
 
@@ -529,6 +540,19 @@ services' own docs.
 material one step further on — even once CI runs these, a passing run
 still produces only console output. Fixing VE-8 without VE-2 gives a
 signal that exists but cannot be cited.
+
+*Amended 2026-12-23 (anchors: `openddil-cm-service` e4f86a3 and
+`openddil-projector` ffbfd4b, both 2026-08-15; `openddil-tactical-agents`
+18c90fe, 2026-10-15; each read on its default branch on 2026-12-23):* the
+sentence "carry exactly one workflow, `docker-build.yml`" is no longer true
+for two of the three repositories. `openddil-cm-service` and
+`openddil-projector` each run `pytest` in `python-checks.yml`, on push and on
+pull request, with the count in the log. `openddil-tactical-agents`, which
+this row did not name, runs its suites in `tests.yml`.
+`openddil-logistics-fusion-service` was not read for this amendment, so it
+says nothing about that repository's CI. VE-2's half, a durable artifact, is
+not assessed here. The status stays `open` until the third repository is
+read.
 
 `Status: open`
 
@@ -676,7 +700,7 @@ deployment knows what is.
   sections.
 - **`GENERALIZATION-DEBT.md`** — rows closed rather than deleted;
   GD-09's in-row correction is the supersession precedent VE-6 has not
-  yet made a rule.
+  yet made a rule. *(Amended 2026-12-23: made a rule in section 7a.)*
 - **`PRINCIPLES.md`** §A deliverable's self-description is a claim ·
   §Match structure, not prose · §"Not found" is not "cleared" ·
   §Similarity is a code claim, not a deployment claim · §The prose was

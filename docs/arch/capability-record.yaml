@@ -128,7 +128,7 @@ capabilities:
     derived_from: [ADR-0038 §3, ADR-0059 §2]
     adrs: [ADR-0038 §3]
     built: [{template: tier-node.yaml, contains: logistics-fusion}]
-    rows: [AE-2, SV-6]
+    rows: [SV-6]
     severed: not stated
   InformationPresentation:
     description: >-
@@ -338,7 +338,7 @@ capabilities:
       The decision record fixes this shape before the first advisory exists, and says nothing about a severed
       tier.
     derived_from: [ADR-0038 §5]
-    rows: [AE-2, SV-17]
+    rows: [SV-17]
     severed: not stated
   OfflineIntentReconciliation:
     description: >-

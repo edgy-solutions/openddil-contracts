@@ -26,6 +26,14 @@ from.
 
 ## Inventory
 
+*Amended 2026-12-23 (anchor: ADR-0036 UD-2's closing shape, and this
+audit's own "Blocked / not covered" section):* **the status of this table
+is derived.** Each classification is a reading of charts and source as
+they stood on 2026-08-08, not an observation under an actual sever. A sever
+observed at one site is that site's evidence and no other's (ADR-0037
+VE-5), so the table stays derived until a fleet rollout re-runs the
+severance ladder per site. ADR-0036 UD-2 stays open until then.
+
 | Service | Chart | Tier | Reads | Writes | Ext. runtime dep | Class |
 |---|---|---|---|---|---|---|
 | `sensor-ingest` | edge | leaf | UDP/HTTP ingress (local) | edge broker | — | **TBC** |

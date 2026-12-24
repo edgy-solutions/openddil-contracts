@@ -3422,7 +3422,7 @@ heading, where nothing can be split. Verified by diffing: the change is
 | VE-3 | Recording retention is "whoever has the file" | open |
 | VE-4 | Chart self-description checked by hand | open |
 | VE-5 | Single-site evidence behind fleet-shaped claims | open |
-| VE-6 | No supersession rule | open |
+| VE-6 | No supersession rule | fixed 2026-12-23 |
 | VE-7 | Evidence artifacts have no sanitization gate | open |
 | VE-8 | No CI job runs any Python test suite | open |
 | VE-9 | A deploy reports success while running the previous artifact | open |
@@ -3434,7 +3434,7 @@ heading, where nothing can be split. Verified by diffing: the change is
 | IH-1 | Pre-sync `?? 0` renders a confident zero *(see UD-4)* | open |
 | IH-2 | Three of four CM/ops quadrants rendered distinctly | open |
 | IH-3 | `tactical_events.severity` mixes two vocabularies | open |
-| IH-4 | Tier identity answered by URL, not asserted | open |
+| IH-4 | Tier identity answered by URL, not asserted | fixed 2026-09-05 |
 | IH-5 | Most-derived value carries weakest provenance | fixed 2026-08-12 |
 | IH-6 | Horizon renders as a bare duration, no basis | fixed 2026-08-12 |
 
@@ -3443,7 +3443,7 @@ heading, where nothing can be split. Verified by diffing: the change is
 | ID | Subject | Status |
 |---|---|---|
 | AE-1 | ADR-0011 claimed work-order generation | fixed 2026-08-12 |
-| AE-2 | Machine advisories ship with no provenance | open |
+| AE-2 | Machine advisories ship with no provenance | fixed 2026-08-15 |
 | AE-3 | Supply-only — no demand model | open |
 | AE-4 | Horizon exists; uncertainty band does not | open |
 | AE-5 | GD-10 is a prerequisite here too | open |

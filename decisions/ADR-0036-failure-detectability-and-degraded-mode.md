@@ -479,6 +479,16 @@ human with the screen in front of them, and the screen looks right.
 Both rungs now carry a warning citing this row, so the ladder cannot be
 walked into innocently before the tier-presentation arc lands.
 
+*Amended 2026-12-23 (anchor: the default branches of `openddil-helm` and
+`openddil-demo`, read 2026-12-23):* the row is still open. No default branch
+has a general check that each setting the chart sets has a reader. The
+nearest is the helm repo's `scripts/check-tier-config.sh` (568ce17,
+2026-09-05), which checks the tier list's contract only. One half is
+proposed in a draft pull request to `openddil-demo`
+(`feat/gateway-settings-list`), not merged: a generated list of every
+environment setting the gateway reads, kept true by a test. A check that
+compares the chart's settings with such lists does not exist.
+
 `Status: open`
 
 **UD-10 — A tier node and the root share consumer-group names on a shared
@@ -625,6 +635,25 @@ the root's list and the tier-managed set, the bridge must carry derived
 state whenever the root stops computing — *otherwise HQ loses that edge
 entirely, a silent hole in place of a duplicate one* — and with no tier node
 the root's list must be unchanged.
+
+*Amended 2026-12-23 (anchor: the default branch of `openddil-helm` at
+2e277ee, read and rendered with `helm template` on 2026-12-23; the cutover
+landed in 59a5a3f, chart 0.1.56, 2026-09-05):* the collision is gone at
+2e277ee. Rendered with a tier node on edge-01 and none on edge-02 or
+edge-03, the root's cm-service and fusion bootstrap edge lists
+(`CM_EDGE_CLUSTERS`, `FUSION_EDGE_CLUSTERS`) name edge-02 and edge-03 only,
+and only the tier's own cm-service and fusion point at edge-01's broker. So
+no consumer-group id is shared on that broker. With a tier node on every
+edge, both root lists are empty. The per-tier group-id patch stays
+rejected, for the reason given above. A render shows what the chart asks
+for, not what a running cluster holds; no cluster was read for this
+amendment. The root's `asset-registry-service` still lists edge-01's broker
+in `ASSET_REGISTRY_EDGES`; that path is recorded under UD-11, and no tier
+service renders with its group. The status stays open for one reason: the
+detection shape above (a tier's projector or cm-service reporting time
+since last processed message, and the ladder asserting it advances) is
+still not built, so a tier that processes once and then stops, for any
+cause, still passes every probe in the ladder.
 
 `Status: fixed 2026-09-05`
 
