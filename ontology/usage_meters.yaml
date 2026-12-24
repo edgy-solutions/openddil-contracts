@@ -20,9 +20,11 @@
 #   episode opens and once when it closes. A rate is computed when it is
 #   read, from those stored values, and is never stored itself.
 #
-# METER KINDS (ADR-0051 §3)
-#   The set is closed. Adding a kind is an amendment to ADR-0051, never a
-#   local extension.
+# METER KINDS
+#   The three kinds below are the rows of the table in ADR-0051 §3. This
+#   file's own rule, which the decision record does not state: a kind that
+#   is not listed below is refused, so a kind is added to this list before
+#   any entry declares it.
 #
 #   count:rounds       Rounds launched by the asset.
 #   count:moves        Times the asset's posture changed to moving. This file
@@ -46,7 +48,7 @@
 #   - It takes the whole file or none of it. A key it does not know, a kind
 #     that is not listed above, a kind listed twice, a repeated key, or a
 #     value of the wrong shape is a reason to refuse the file, not to skip
-#     the entry.
+#     the entry. A file that lists no variant is refused as well.
 #
 # ONE FILE, NO MERGE
 #   A deployment that declares its own variants supplies its own copy of this

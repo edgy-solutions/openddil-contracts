@@ -58,6 +58,8 @@ def _refusal(doc):
         return "schema_version"
     if not isinstance(doc["variants"], dict):
         return "variants is not a mapping"
+    if not doc["variants"]:
+        return "no variant listed"
     for variant, entry in doc["variants"].items():
         if not isinstance(variant, str) or not variant or variant != variant.strip():
             return "variant name"
@@ -77,7 +79,6 @@ def _refusal(doc):
 def test_the_shipped_file_breaks_no_rule():
     doc = _load()
     assert _refusal(doc) is None
-    assert doc["variants"], "no variant is listed"
 
 
 # One good document, and the same document with one rule broken each time.
@@ -160,6 +161,13 @@ BAD = [
      ('schema_version: 1\n', 'schema_version: "1"\n'),
      "schema_version"),
 ]
+NO_VARIANTS = (GOOD.split("variants:\n", 1)[1], "")
+BAD.append(("a variants mapping with nothing in it",
+            ("variants:\n" + NO_VARIANTS[0], "variants: {}\n"),
+            "no variant listed"))
+BAD.append(("a variants key with no value",
+            ("variants:\n" + NO_VARIANTS[0], "variants:\n"),
+            "variants is not a mapping"))
 VARIANTS_AS_A_LIST = 'schema_version: 1\nvariants:\n  - A\n  - B\n'
 
 
@@ -232,8 +240,39 @@ def _header():
         if line.startswith("#"))
 
 
-def test_the_header_names_both_markers_and_that_neither_is_a_zero():
-    header = _header()
-    assert "marked `not_declared`" in header
-    assert "marked `not_read`" in header
-    assert "a meter that is missing from a record is not a zero" in header
+def _header_text():
+    """The header as running text: comment marks and line breaks out."""
+    words = []
+    for line in _header().splitlines():
+        words.extend(line.lstrip("#").split())
+    return " ".join(words)
+
+
+def test_the_header_ties_each_marker_to_its_own_case():
+    # Whole clauses, so that the two markers swapped do not pass.
+    text = _header_text()
+    assert "A variant listed here with no meter is marked `not_declared`." in text
+    assert "A variant the reader does not find here is marked `not_read`." in text
+    assert ("A declared kind the reader cannot read is marked `not_read`, "
+            "with the reason.") in text
+    assert text.count("`not_declared`") == 1
+    assert text.count("`not_read`") == 2
+
+
+def test_the_header_says_that_neither_marker_is_a_zero():
+    text = _header_text()
+    assert "None of these is a zero." in text
+    assert "a meter that is missing from a record is not a zero" in text
+
+
+def test_the_header_says_a_file_with_no_variant_is_refused():
+    assert "A file that lists no variant is refused as well." in _header_text()
+
+
+def test_the_header_gives_the_closed_list_as_this_file_s_own_rule():
+    # The decision record's section says the opposite of a fixed list, so
+    # the header may not put its name on this rule.
+    text = _header_text()
+    assert "METER KINDS The three kinds below" in text
+    assert "This file's own rule, which the decision record does not state:" in text
+    assert "The set is closed" not in text
