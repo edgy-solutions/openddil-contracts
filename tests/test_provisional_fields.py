@@ -851,24 +851,33 @@ def run_real(*flags):
     return r.returncode, r.stdout, r.stderr
 
 
-def test_the_real_file_holds_the_ten_kind_entries_in_order():
+def real_counts():
+    """The real file and how many entries each of its sections holds. A
+    pull request may list a field or another kind's names, so the tests on
+    the real file take the counts from it and pin only the release kind's
+    names."""
     data = yaml.safe_load(REAL_FILE.read_text())
-    assert data["fields"] == []
-    assert [e["field"] for e in data["kind_fields"]] == KIND_NAMES
-    assert all(e["kind"] == "WorkRelease"
-               and e["binding_owed_by"] == "ADR-0052"
+    return data, len(data.get("fields") or []), len(data.get("kind_fields") or [])
+
+
+def test_the_real_file_holds_the_release_kind_names_in_order():
+    data, n, k = real_counts()
+    release = [e for e in data["kind_fields"] if e["kind"] == "WorkRelease"]
+    assert [e["field"] for e in release] == KIND_NAMES
+    assert all(e["binding_owed_by"] == "ADR-0052"
                and e["added_by"] == "feat/work-release-kind"
-               for e in data["kind_fields"])
+               for e in release)
     code, out, err = run_real()
     assert code == 0, err
-    assert "0 field(s) and 10 kind field name(s) listed" in out
+    assert f"{n} field(s) and {k} kind field name(s) listed" in out
 
 
 @pytest.mark.parametrize("flags", [["--release"], ["--ref", "refs/tags/v1.0.0"]])
 def test_the_real_file_is_refused_in_a_release(flags):
+    _, n, k = real_counts()
     code, out, _ = run_real(*flags)
     assert code == 1
-    assert "0 provisional field(s) and 10 kind field name(s) listed" in out
+    assert f"{n} provisional field(s) and {k} kind field name(s) listed" in out
     assert "  kind WorkRelease.answers_event (binding owed by ADR-0052" in out
 
 
