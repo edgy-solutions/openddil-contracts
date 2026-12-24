@@ -68,7 +68,11 @@ message RegionFleetSummary {
   // (openddil.logistics.v1.ConfigurationDiscrepancyState): the
   // configuration status is known and is a major discrepancy or not
   // mission capable, the telemetry's age was judged, and no other factor
-  // is above OK. The count sits beside the buckets and is not a fifth one:
+  // is above OK. The state is the one fusion sets on the asset's logistics
+  // status, and the state's own comment there gives the whole rule: a
+  // single reading that is missing, such as fuel, raises no factor, so it
+  // does not keep an asset out of this count. The count sits beside the
+  // buckets and is not a fifth one:
   // each such asset is still counted in its bucket, and asset_count is
   // unchanged. A minor discrepancy is not counted here, though it puts the
   // asset in degraded. An aggregator that predates this field leaves it
