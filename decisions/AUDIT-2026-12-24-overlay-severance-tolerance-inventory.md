@@ -71,11 +71,11 @@ default, so none of them has a row.
 
 | Service | Chart | Tier | Reads | Writes | Ext. runtime dep | Class |
 |---|---|---|---|---|---|---|
-| `egress-gate-<dest>` (`egress.yaml:53`) | demo (egress) | root | root broker: each route's source topic, and by default `asset-logistics-status`, which reaches the root over the edge bridge; routes and kinds ConfigMaps (`:154`, `:159`) | root broker: each route's sink topic | PDP (root, `:21`) | **TBC** (root-local); leaf-origin input arrives late, not lost, through the bridge (TBB in 2026-08-08) |
+| `egress-gate-c2` (`egress.yaml:53-55`), one gate and one consumer group for every route (`:42`) | demo (egress) | root | root broker: each route's source topic, and by default `asset-logistics-status`, which reaches the root over the edge bridge; routes and kinds ConfigMaps (`:154`, `:159`) | root broker: each route's sink topic | PDP (root, `:21`) | **TBC** (root-local); leaf-origin input arrives late, not lost, through the bridge (TBB in 2026-08-08) |
 | `egress-pane-api` (`:209`) | demo (egress) | root | root Postgres, PDP (root) | serves HTTP | Postgres (root), PDP (root) | **TBC** (root-local) |
 | `egress-assembler` (`:267`), when `egress.assembler.enabled` | demo (egress) | root | root broker: `asset-cm-state`, which for a tier-managed edge is bridged up from the edge (`templates/_helpers.tpl:1266-1280`); root Postgres; config and kinds (`:347`, `:351`) | root broker: its output topic | Postgres (root); PDP only when the picture is on | **TBC** (root-local); a severed edge's episodes arrive late through the bridge |
-| `egress-intake` (`:423`), when `egress.intake.enabled` | demo (egress) | root | **an outside endpoint, polled**; root broker: its answers topic; root Postgres; PDP (root); config and kinds (`:550`, `:554`) | root broker: its onward topic | **outside endpoint**; a credentials Secret and a CA ConfigMap supplied out of band | **TBB** against the outside link: a failed fetch is a warning, nothing is stored, and the next poll tries again (`egress/intake.py:710-713`, `:1284-1295`). A PDP outage is no decision, not a refusal (`intake.py:462-476`). Registry versions unavailable at start is fatal after backoff (`intake.py:1354-1362`). |
-| `egress-forwarder` (`:599`), when `egress.forwarder.enabled` | demo (egress) | root | root broker: its sink topics; the root Postgres delivered-events ledger | **an outside endpoint, by HTTP POST** (and its credential URL) | **outside endpoint**; Postgres (root); Secrets supplied out of band | **TBB** against the outside link: the retry is a loop inside one message with backoff, and nothing is committed until the message has an outcome. After `OPENDDIL_FORWARD_RETRY_MAX_S` (default 86400 s) it is recorded held or failed, then committed (`egress/forwarder.py:18-48`, `:103-105`). The ledger turns a replay into `duplicate`. |
+| `egress-intake` (`:423`), when `egress.intake.enabled` | demo (egress) | root | **an outside endpoint, polled**; root broker: its answers topic; root Postgres; PDP (root); config and kinds (`:550`, `:554`) | root broker: its onward topic | **outside endpoint**; a credentials Secret and a CA ConfigMap supplied out of band | **TBB** against the outside link: a failed fetch is logged as a warning, nothing is stored, and the next poll comes after `poll.interval_s` (`egress/intake.py:709-713`, `:1284-1295`). The intake has no stated limit: no count or deadline ends the polling while the link is down. A PDP outage is no decision, not a refusal (`intake.py:462-476`). Registry versions unavailable at start is fatal after backoff (`intake.py:1354-1362`). |
+| `egress-forwarder` (`:599`), when `egress.forwarder.enabled` | demo (egress) | root | root broker: its sink topics; the root Postgres delivered-events ledger | **an outside endpoint, by HTTP POST** (and its credential URL) | **outside endpoint**; Postgres (root); Secrets supplied out of band | **TBB** against the outside link: the retry is a loop inside one message with backoff, and nothing is committed until the message has an outcome. After `OPENDDIL_FORWARD_RETRY_MAX_S` (default 86400 s) it is recorded held or failed, then committed (`egress/forwarder.py:18-48`, `:103-105`). While one record retries, every partition assigned to the forwarder is paused, so the records behind it wait (`egress/forwarder.py:27-37`). The ledger turns a replay into `duplicate`. |
 | `egress-stub-sink` (`:807`), when `egress.stubSink.enabled` | demo (egress) | root | its artifacts ConfigMap (`:797`) | serves HTTP | — | n/a (a test destination; no template overlay URL points at it) |
 | `topic-init` hook Job (`templates/infrastructure.yaml:863-872`) | demo | root | `egress.hubTopics` | creates the root's egress topics | root broker | n/a (install, upgrade and rollback only) |
 
@@ -87,11 +87,12 @@ default, so none of them has a row.
    `asset-logistics-status` for a tier-managed edge, reach the root only
    through the edge bridge. The 2026-08-08 table already classes that bridge
    TBB, so a cut delays these components' input and does not stop them.
-2. **The egress connectors' cut is the outside link, and both connectors buffer
-   it.** The forwarder holds a record, with no commit, until it reaches an
-   outcome, and gives up only after a stated limit that is recorded.
-   The intake treats a failed poll as a warning and polls again. In both, what
-   happens past the limit is recorded, not silent. *Whether a destination
+2. **The egress connectors' cut is the outside link. The forwarder buffers it;
+   the intake polls through it.** The forwarder holds a record, with no commit,
+   until it reaches an outcome, and gives up only after a stated limit; what
+   happens then is recorded, not silent. The intake has no stated limit: it
+   logs a failed poll as a warning and polls again after its interval, for as
+   long as the link is down. *Whether a destination
    system itself degrades honestly is outside this sweep.*
 3. **Six of the eight classes are consumed only in CI.** A cut cannot reach
    them, and their rows say so. That is the honest answer for those rows, not
