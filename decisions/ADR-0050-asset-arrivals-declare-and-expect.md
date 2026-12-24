@@ -309,13 +309,16 @@ held no rule for the first two before this amendment.
 and a declaration says which holder an asset's data belongs to. Nor does any part of this record say whether a viewer
 who may not see an asset's data learns that the asset exists.
 
-1. **E: the declaring account and central read a declaration, and nobody else.** This is one rule for every
-   deployment.
-   - The label filter runs first. E only narrows what it admits, and never widens it.
-   - The declaring account is the one whose subject equals the record's declarer. An empty subject matches no record.
-   - A read by any other account is refused, and the refusal is recorded like any other refusal.
-   - Central means a role the declaration door names as able to widen (its `widen_roles`). How a read, which has no
-     request, asks the door's question is not ruled here (see "Not decided").
+1. **E: the declaring account and central read a declaration, and nobody else.** That sentence is the ruling.
+   - **How it was built, not ruled.** The draft build adds the points below. Each is stricter than the ruling or
+     defines a word in it, and none is in the ruling's words:
+     - It is one rule for every deployment.
+     - The label filter runs first. E only narrows what it admits, and never widens it.
+     - The declaring account is the one whose subject equals the record's declarer. An empty subject matches no
+       record.
+     - A read by any other account is refused, and the refusal is recorded like any other refusal.
+     - Central means a role the declaration door names as able to widen (its `widen_roles`).
+   - How a read, which has no request, asks the door's question is not ruled here (see "Not decided").
 2. **G: whether an asset's existence is hidden is a deployment setting.** On the labs it is not hidden, and that is a
    lab setting, not a product default. The ruling says no more about the default.
    - "Hidden" means that a viewer who may not see a part of an asset's record is not told that the part exists.
@@ -329,12 +332,17 @@ who may not see an asset's data learns that the asset exists.
 
 - **The own-declaration gap.** An account with a declaration at an edge is served the listing, and the listing leaves
   out every asset already declared there. So that account can still tell that other declarations exist at that
-  edge. The listing rule does not close this. A test pins it as the behaviour today, so the rule is not read as
-  complete.
+  edge. The listing rule does not close this. The same holds for the summary's counts at that account's own
+  edges. Tests on the `openddil-demo` branch `feat/arrivals-listing-hidden`, not merged, pin both as the behaviour
+  of that draft, so the rule is not read as complete. No test on a merged branch pins them yet.
 - **Places still open,** each of which can tell an account about something its labels do not admit. Whether "hidden"
   covers each is not ruled:
-  1. The arrivals summary lists every edge that holds any asset, with zero counts where the viewer may see none.
-     The counts are filtered; the list of edges is not.
+  1. The arrivals summary, with hiding off, lists every edge that holds any asset, with zero counts where the
+     viewer may see none. The counts are filtered; the list of edges is not. The draft listing build (the
+     `openddil-demo` branch `feat/arrivals-listing-hidden`, not merged) gates the summary by the listing's rule
+     when hiding is on: an account that is not central is shown only the edges where it holds its own declaration,
+     and an account with none is refused. Once that build merges, this place is closed with hiding on and stays
+     open with hiding off. Gating the summary is how it was built; the listing ruling does not name the summary.
   2. The declare route answers that a serial is already correlated to an asset from a lookup not filtered by label.
   3. The arrivals listing drops an expected serial when any correlation holds it, from the same unfiltered lookup.
   4. The site declaration routes answer a stored rule that does not decode before the admission test, and an
@@ -343,11 +351,19 @@ who may not see an asset's data learns that the asset exists.
      the 2026-11-27 amendment's item 2 and item 3, by design.
   6. The route that amends a declaration's dimensions reads the stored declaration by label only, not by declarer, so
      its answer can tell an account the record's labels admit that another account's declaration exists.
+  7. The same route answers 404, "asset has no declaration at this edge", from its label-filtered read before it
+     answers 409, 403 or with the declaration door's own refusal. So an account that may not amend there still
+     learns, from a 409 or 403 where it would otherwise get the 404, that a declaration its labels admit exists at
+     that edge. The route is served only when its own switch is on, and that switch is off by default.
 
 **What it changes in the 2026-11-27 amendment.** Item 2 shows a null-label row at its own edge to the declare roles.
 With hiding on, a declare role with no declaration at that edge is refused the listing, so it is not shown those
 rows, and a first declaration at an edge cannot start from the listing. The declare route itself is unchanged. With
 hiding off, as on the labs, item 2 stands as written. Whether item 2 should hold with hiding on is not ruled.
+
+Item 3 opens N to any known subject at every tier. Once the draft listing build merges, that holds only with hiding
+off. With hiding on, an account that is not central and holds no declaration is refused the summary, and so is not
+given N. Whether item 3 should hold with hiding on is not ruled.
 
 **Not decided.**
 - **The default.** The builds so far take "hidden" as the default, the stricter choice, so a deployment that sets
@@ -355,6 +371,7 @@ hiding off, as on the labs, item 2 stands as written. Whether item 2 should hold
 - The setting's name and where it is set.
 - What "hidden" means for counts that include an asset the viewer cannot see.
 - Whether "hidden" covers each place listed above.
+- Whether the listing rule applies to the arrivals summary, as the draft build applies it.
 - How central is judged for a read: per dimension or for every dimension, and against which held policy while a
   newer policy is held.
 
@@ -387,4 +404,4 @@ not merged. Nothing here has run on a lab.
 - 2026-10-15: §2 item 4: cm-service reads the declaration on first-seen registration, so a declared baseline survives a state wipe. Reset: declarations are kept unless `clearExerciseDeclarations` is set.
 - 2026-11-06 (ruled): §2 item 6 step 3, the deployment default, replaced by a cited site declaration; load before amend. See the amendment.
 - 2026-11-27 (ruled): labelled undeclared rows follow the label rule; null-label rows are shown at their own edge to declare roles only; N is a single number per tier, never broken down. Accepted as amended. See the amendment.
-- 2026-12-23 (ruled): the declaring account and central read a declaration; hiding an asset's existence is a deployment setting, and the labs' "not hidden" is a lab setting, not a product default; with hiding on, the arrivals listing goes only to central and to an account with a declaration at that edge. The own-declaration gap and six other places stay open. See the amendment.
+- 2026-12-23 (ruled): the declaring account and central read a declaration; hiding an asset's existence is a deployment setting, and the labs' "not hidden" is a lab setting, not a product default; with hiding on, the arrivals listing goes only to central and to an account with a declaration at that edge. The own-declaration gap and seven other places stay open; the first, the summary's list of edges, closes with hiding on once the draft listing build merges. See the amendment.
