@@ -22,6 +22,7 @@ The terms the ontology declares, generated from [`ontology/`](../../../../ontolo
 | platform_reference.yaml | platforms | map of records | 3 | domain_authority, fuel_capacity, weight_class |
 | platform_variant_aliases.yaml | aliases.dis | empty list | 0 | none |
 | repair_types.yaml | types | map of records | 6 | aligned_to, alignment, kind, meaning, requires |
+| usage_meters.yaml | variants | map of records | 4 | meters |
 
 An entry count of 0 is a term the public ontology declares and leaves empty for a deployment to fill. The platform variants a deployment uses: {{slot:platform-variants}}. [Resources-Information](../../views/Rs-If.md) shows the same files on the wire, and [Standards-Taxonomy](../../views/Sd-Tx.md) shows the standards they cite.
 

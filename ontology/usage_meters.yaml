@@ -1,8 +1,10 @@
 # =============================================================================
 # Usage meters: the usage counts each platform variant declares (ADR-0051 §3)
 # =============================================================================
-# STATUS: PROVISIONAL. Nothing in this repository reads this file. Its rules
-# are held by tests/test_usage_meters.py.
+# STATUS: PROVISIONAL. No service or library in this repository reads this
+# file. The architecture dictionary lists its `variants` term: how many
+# entries it has and the names of their fields, and no value. Its rules are
+# held by tests/test_usage_meters.py.
 #
 # Each entry below declares the two meters ADR-0051 §3 marks as existing
 # today, for each variant that has a baseline in baselines/. A reader that

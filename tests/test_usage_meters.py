@@ -1,10 +1,11 @@
 """
 test_usage_meters.py — the usage meter declarations (ontology/usage_meters.yaml).
 
-Provisional. Nothing in this repository reads the file. These tests hold the
-rules its header states, so a later edit cannot quietly break one, and they
-tie its entries to the baselines this repository ships. The same check runs
-on the shipped file and on documents that break one rule each.
+Provisional. No service or library in this repository reads the file; the
+architecture dictionary lists its term. These tests hold the rules its
+header states, so a later edit cannot quietly break one, and they tie its
+entries to the baselines this repository ships. The same check runs on the
+shipped file and on documents that break one rule each.
 """
 import pathlib
 
