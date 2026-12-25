@@ -49,7 +49,8 @@ _DIM_MEMBERS = ("name", "type", "author", "vocabulary", "owner", "widen_roles")
 _DIM_OPTIONAL = ("holder_widen_roles",)
 _ROLE_RE = re.compile(r"[a-z][a-z0-9_-]{0,62}")
 _REVIEW_RE = re.compile(r"P[1-9][0-9]*D")
-_AT_RE = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?Z")
+# [0-9], not \d: \d also matches non-ASCII digits, which strptime accepts.
+_AT_RE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\.[0-9]+)?Z")
 
 
 @dataclass(frozen=True)

@@ -2,17 +2,28 @@
 
 Admission of the declared dims against the held policies, and the widening
 rule: a change that can widen an audience needs a role the policy names for
-that dimension. Never raises, and no refusal carries a value.
+that dimension. No refusal carries a value.
+
+The door checks (check_dims, check_site_dims, check_site_withdrawal) never
+raise: an error inside one gives a refusal. Each refuses a held map with any
+malformed policy, whether or not the request would read that policy, so the
+doors and the read helpers agree on what a malformed map is. The read helpers
+(newest_declaring, declared_dimensions, central_dimensions, is_central) give
+a safe answer with one warning line for malformed input, but an error inside
+one is not caught.
 """
 
 import datetime
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 
 from .admission import DIMENSION_MISSING, DIMENSION_UNDECLARED, VALUE_OUT_OF_VOCABULARY
-from .model import EXCLUSIONARY, HIERARCHICAL, RESTRICTIVE, normalise_name
-from .policy import _AT_RE
+from .model import EXCLUSIONARY, HIERARCHICAL, RESTRICTIVE, Declaration, Dimension, normalise_name
+from .policy import _AT_RE, Policy
+
+_LOG = logging.getLogger(__name__)
 
 DIMS_MALFORMED = "dims_malformed"
 ROLE_NOT_NAMED_FOR_DIMENSION = "role_not_named_for_dimension"
@@ -94,6 +105,164 @@ def _holder_accepts(p, k, role, in_new, new, in_old, old, stewards):
     return bool(removed) and removed <= set(stewards.get(k, []))
 
 
+def _policy_usable(p):
+    if not isinstance(p, Policy) or not isinstance(p.declaration, Declaration):
+        return False
+    dims = p.declaration.dimensions
+    if not isinstance(dims, (tuple, list)):
+        return False
+    if not all(isinstance(d, Dimension) and isinstance(d.name, str) for d in dims):
+        return False
+    if not isinstance(p.declared_at, str) or not _AT_RE.fullmatch(p.declared_at):
+        return False
+    try:
+        # the pattern admits digits that are no date or time, month 13 for one
+        _time_of(p)
+    except ValueError:
+        return False
+    if not isinstance(p.policy_id, str):
+        return False
+    # A role list that is one string would name every piece of that string.
+    return _roles_usable(p.widen_roles) and _roles_usable(p.holder_widen_roles)
+
+
+def _roles_usable(roles):
+    return isinstance(roles, Mapping) and all(
+        isinstance(v, (list, tuple)) and all(isinstance(r, str) for r in v) for v in roles.values()
+    )
+
+
+def _held_problem(held):
+    """A short fixed word for the first thing wrong with `held`, or None."""
+    if not isinstance(held, Mapping):
+        return "held_not_mapping"
+    if not all(_policy_usable(p) for p in held.values()):
+        return "policy_malformed"
+    return None
+
+
+def _warn(func, word, held):
+    kind = type(held).__name__
+    if isinstance(held, Mapping):
+        kind = "%s, %d entries" % (kind, len(held))
+    _LOG.warning("%s: no answer, malformed input: %s (held: %s)", func, word, kind)
+
+
+def _central_problem(held, active_id, role):
+    problem = _held_problem(held)
+    if problem is None and (not isinstance(active_id, str) or active_id not in held):
+        problem = "active_not_held"
+    if problem is None and role is not None and not isinstance(role, str):
+        problem = "role_not_string"
+    return problem
+
+
+def _declared_dimensions(held):
+    names = {d.name for p in held.values() for d in p.declaration.dimensions}
+    names.discard("nation")
+    return tuple(sorted(names))
+
+
+def _central_dimensions(held, active_id, role):
+    active = held[active_id]
+    out = []
+    for name in _declared_dimensions(held):
+        judges = [_declaring(held, name)]
+        if active.declaration.get(name) is not None and active is not judges[0]:
+            judges.append(active)
+        if all(role in p.widen_roles.get(name, ()) for p in judges):
+            out.append(name)
+    return tuple(sorted(out))
+
+
+def newest_declaring(held, name):
+    """The newest held policy that declares the dimension `name`, or None.
+
+    Newest means the latest declared_at read as a time, not as text; a tie goes
+    to the larger policy id. Returns None when no held policy declares the
+    name. Malformed input (`held` not a mapping, a held value that is not a
+    usable policy, `name` not a string) also gives None, with one warning line
+    that names what was malformed and never a value. An error inside the
+    function is not caught.
+    """
+    problem = _held_problem(held)
+    if problem is None and not isinstance(name, str):
+        problem = "name_not_string"
+    if problem is not None:
+        _warn("newest_declaring", problem, held)
+        return None
+    return _declaring(held, name)
+
+
+def declared_dimensions(held):
+    """A sorted tuple of every dimension name any held policy declares, `nation` excepted.
+
+    Malformed input (`held` not a mapping, or a held value that is not a usable
+    policy) gives () with one warning line that names what was malformed and
+    never a value. An error inside the function is not caught.
+    """
+    problem = _held_problem(held)
+    if problem is not None:
+        _warn("declared_dimensions", problem, held)
+        return ()
+    return _declared_dimensions(held)
+
+
+def central_dimensions(held, active_id, role):
+    """A sorted tuple of the dimensions, `nation` excepted, for which `role` is central.
+
+    Asked with no request in hand. For each dimension some held policy
+    declares, the judges are the newest held policy that declares it and, when
+    the active policy (held[active_id]) declares it too, the active policy as
+    well. The role is central for the dimension when it is named in the
+    widen_roles of that dimension in every judge. holder_widen_roles play no
+    part: a holder role is not central.
+
+    A role that is None or empty, or one that no policy names, gives () with
+    no log line: it is simply not central. Malformed input (`held` not a
+    mapping or holding something that is not a usable policy, `active_id` not
+    a string held in `held`, `role` neither None nor a string) also gives (),
+    with one warning line that names what was malformed and never a value. An
+    error inside the function is not caught.
+
+    How this differs from the door's own answer for a request: the door judges
+    a dimension by the policy it chose for the request and by the active
+    policy. For a request that names only dimensions the active policy
+    declares, the door asks the active policy alone, while this function also
+    asks the newest held policy that declares the dimension; for such a request
+    this function is never the more permissive of the two. For a request that
+    also names a dimension the active policy lacks, the door chooses the newest
+    held policy that declares every named dimension, which need not be the
+    newest that declares this one, so the two answers can differ either way.
+    """
+    problem = _central_problem(held, active_id, role)
+    if problem is not None:
+        _warn("central_dimensions", problem, held)
+        return ()
+    if role is None or role == "":
+        return ()
+    return _central_dimensions(held, active_id, role)
+
+
+def is_central(held, active_id, role):
+    """True only when the held policies declare some dimension besides `nation`
+    and `role` is central for every one of them (central_dimensions equals
+    declared_dimensions). False otherwise, including when no dimension but
+    `nation` is declared, and when `role` is None or empty or is named by no
+    policy (no log line). Malformed input (as for central_dimensions) also
+    gives False, with one warning line that names what was malformed and never
+    a value. An error inside the function is not caught.
+    """
+    problem = _central_problem(held, active_id, role)
+    if problem is not None:
+        _warn("is_central", problem, held)
+        return False
+    if role is None or role == "":
+        return False
+    declared = _declared_dimensions(held)
+    return bool(declared) and _central_dimensions(held, active_id, role) == declared
+
+
 def check_dims(dims, held, active_id, *, stored, role, stewards):
     """DoorAccepted or DoorRefused. Never raises."""
     try:
@@ -103,7 +272,8 @@ def check_dims(dims, held, active_id, *, stored, role, stewards):
 
 
 def _check(dims, held, active_id, stored, role, stewards):
-    if not isinstance(held, Mapping) or active_id not in held:
+    # Every held policy is checked, whether or not this request reads it.
+    if _held_problem(held) is not None or active_id not in held:
         return DoorRefused(DIMS_MALFORMED, None)
     if dims is None:
         dims = {}
@@ -219,7 +389,8 @@ def check_site_withdrawal(stored, held, active_id, *, declared_under, role):
 
 
 def _withdraw(stored, held, active_id, declared_under, role):
-    if not isinstance(held, Mapping) or active_id not in held:
+    # Every held policy is checked, whether or not this request reads it.
+    if _held_problem(held) is not None or active_id not in held:
         return DoorRefused(DIMS_MALFORMED, None)
     if stored is None:
         return None

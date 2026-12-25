@@ -36,9 +36,13 @@ from .door import (
     VALUE_NOT_STEWARDED,
     DoorAccepted,
     DoorRefused,
+    central_dimensions,
     check_dims,
     check_site_dims,
     check_site_withdrawal,
+    declared_dimensions,
+    is_central,
+    newest_declaring,
 )
 from .lk1 import NATION_RE, POLICY_RE, canonical_lk1, compile_lk1, generate_vectors, verify
 from .lk2 import (
@@ -83,9 +87,13 @@ __all__ = [
     "VALUE_NOT_STEWARDED",
     "DoorAccepted",
     "DoorRefused",
+    "central_dimensions",
     "check_dims",
     "check_site_dims",
     "check_site_withdrawal",
+    "declared_dimensions",
+    "is_central",
+    "newest_declaring",
     "AUTHOR_EMPTY",
     "DECLARATION_NOT_LK2",
     "FORM_IS_LK1",
