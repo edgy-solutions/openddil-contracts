@@ -627,3 +627,47 @@ def test_the_read_helpers_and_the_doors_agree_on_each_malformed_map(caplog, case
         ["check_dims", "site, carried", "site, not carried", "withdrawal", "withdrawal of nothing"], MALFORMED
     )
     assert _lines(caplog) == []
+
+
+# n. a declaration that carries no dims, given dims: answered before any policy is read
+
+
+class _NeverRead(dict):
+    """A held map that fails the test's door call if the door looks at it."""
+
+    def _no(self, *a, **k):
+        raise AssertionError("the door read the held map")
+
+    __getitem__ = __contains__ = __iter__ = __len__ = _no
+    get = items = keys = values = _no
+
+
+_NOT_CARRIED_HELD = {
+    **{f"entry: {case}": (lambda c=case: {A: make(A, EARLY, roles=["supervisor"]), B: BAD_ENTRIES[c]()})
+       for case in BAD_ENTRIES},
+    "held none": lambda: None,
+    "held a list": lambda: [],
+    "held text": lambda: "abc",
+    "held empty": lambda: {},
+    "active id not held": lambda: {B: make(B, MID)},
+    "active entry malformed": lambda: {A: object()},
+    "held never read": lambda: _NeverRead(),
+}
+
+
+@pytest.mark.parametrize("dims", [{DRH: ["H1"]}, {}, {"colour": ["X"]}, {DRH: "H1"}, 5],
+                         ids=["a value", "empty", "undeclared", "malformed", "not a mapping"])
+@pytest.mark.parametrize("kind,records", [("exemption", ["entity"]), ("exemption", []), ("site", ["logistics"]),
+                                          ("rule", ["entity", "logistics"]), ("site", [])],
+                         ids=["exemption", "exemption no records", "site logistics", "rule mixed", "site no records"])
+@pytest.mark.parametrize("case", sorted(_NOT_CARRIED_HELD))
+def test_dims_not_carried_answers_before_the_held_map_is_checked(caplog, case, kind, records, dims):
+    # The one path where a malformed held map does not get dims_malformed: the
+    # door answers from the request alone and reads no policy. With no dims on
+    # the same request the held map is checked, as for every other request.
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    ask = dict(kind=kind, records=records, replaced=None, role="supervisor")
+    assert check_site_dims(dims, _NOT_CARRIED_HELD[case](), A, **ask) == DoorRefused("dims_not_carried", None)
+    assert _lines(caplog) == []
+    if case != "held never read":
+        assert check_site_dims(None, _NOT_CARRIED_HELD[case](), A, **ask) == MALFORMED
