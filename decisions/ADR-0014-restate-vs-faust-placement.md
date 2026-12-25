@@ -154,3 +154,28 @@ in Faust.
   cross-asset windowed analytics), this ADR should be extended with a
   third section rather than rewritten — the existing placement rules
   for Faust and Restate stay valid.
+
+## Amendment 2026-12-25 (proposed, for the project owner to rule): what question 3 can promise
+
+Question 3 of the placement guide asks whether the work involves
+"idempotent side effects that must execute exactly once per logical
+event", and sends a yes to Restate. This amendment changes no text above.
+It records what the engine gives and what it does not, so that the
+question is not read as a guarantee.
+
+- **What the engine gives.** Inside one invocation, a step that has
+  completed is journaled, and it is not run again when that invocation is
+  retried or resumed after a crash.
+- **What it does not give.** A logical event that is delivered twice starts
+  two invocations, each with its own journal. The engine removes a repeat
+  only when the call carries an idempotency key, or when the repeat is the
+  same record read again at the same offset by the same subscription. No
+  subscription in this project sets an idempotency key, and the edge
+  senders resend by design after a lost link.
+- **How to read question 3.** A yes means the work has side effects that
+  must not be repeated when one invocation is retried. Once per logical
+  event still needs the handler to check the event's own id, or to write
+  in a form where a repeat changes nothing.
+
+This section is proposed and not ruled. It stands only if the project
+owner accepts it.
