@@ -125,3 +125,4 @@ derived:
       - {file: platform_reference.yaml, path: platforms}
       - {file: platform_variant_aliases.yaml, path: aliases.dis}
       - {file: repair_types.yaml, path: types}
+      - {file: usage_meters.yaml, path: variants}
