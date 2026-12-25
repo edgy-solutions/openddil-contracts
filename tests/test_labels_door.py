@@ -274,3 +274,22 @@ def test_a_pending_type_change_is_judged_under_both_types():
     dims = {"data_rights_holder": ["H1", "H2"], "program": ["P1"]}
     refused(run(dims, {"data_rights_holder": ["H1"], "program": ["P1"]}, role="operator", held=held),
             "role_not_named_for_dimension", "data_rights_holder")
+
+
+def test_no_role_on_a_non_widening_change_is_accepted():
+    stored = {"data_rights_holder": ["H1", "H2"]}
+    same = run({"data_rights_holder": ["H2", "H1"]}, stored=stored, role=None)
+    assert same == DoorAccepted(A, {"data_rights_holder": ["H1", "H2"]}, ())
+    added = run({"data_rights_holder": ["H1", "H2"]}, stored={"data_rights_holder": ["H1"]}, role=None)
+    assert isinstance(added, DoorAccepted) and added.widened == ()
+
+
+@pytest.mark.parametrize("shape", [("H1",), {"H1"}, frozenset({"H1"})])
+def test_stored_tuple_or_set_counts_as_widening(shape):
+    stored = {"data_rights_holder": shape}
+    refused(run({"data_rights_holder": ["H1"]}, stored=stored, role="clerk"),
+            "role_not_named_for_dimension", "data_rights_holder")
+    refused(run({"data_rights_holder": ["H1"]}, stored=stored, role=None),
+            "role_not_named_for_dimension", "data_rights_holder")
+    res = run({"data_rights_holder": ["H1"]}, stored=stored)
+    assert res.widened == ("data_rights_holder",)
