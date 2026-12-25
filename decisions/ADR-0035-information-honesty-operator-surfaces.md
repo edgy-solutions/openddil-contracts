@@ -8,6 +8,11 @@ recorded across ADR-0017, ADR-0026, ADR-0032 and `PRINCIPLES.md`. This
 ADR states it once, in one place, as a rule a new surface can be checked
 against.
 
+**Amended 2026-12-24:** IH-2's state gets its honest name, "configuration
+discrepancy, operationally green", as an added field rather than a new
+severity value. No waiver is claimed. See
+[Amendment 2026-12-24](#amendment-2026-12-24--ih-2s-state-named-no-waiver-claimed).
+
 ## Context
 
 This project has enforced one rule, repeatedly, in six unrelated places,
@@ -229,13 +234,29 @@ yet", distinct from both `—` (probe down) and a number.* Not fixed here.
 
 **IH-2 — The CM-red / ops-green quadrant has no first-class rendering.**
 The `DEGRADED` cap in `rules.py` (2026-07-14) is an interim measure that
-keeps the CM factor from overclaiming, at the cost of collapsing
-*"operating under a configuration waiver"* into plain `DEGRADED`
-alongside genuinely degraded operation. The honest state exists in the
-domain and has no enum value; the follow-up is an explicit
-`OPERATING_WITH_CM_WAIVER` value so the quadrant is first-class at every
-tier. **This ADR does not claim the four quadrants are rendered
-distinctly today. Three of four are.**
+keeps the CM factor from overclaiming, at the cost of collapsing one
+state into plain `DEGRADED` alongside genuinely degraded operation: the
+configuration status is known and is a major discrepancy or not mission
+capable, the telemetry's age was judged, and no other factor is above
+OK. That state is **configuration discrepancy, operationally green**. It claims no waiver: no authority's waiver
+stands behind it, and the data holds none. The contract carries it as
+an added field, not as a new severity or configuration status value:
+`AssetLogisticsStatus.configuration_discrepancy`, a
+`ConfigurationDiscrepancyState` whose value
+`CONFIGURATION_DISCREPANCY_STATE_OPERATIONALLY_GREEN` names it, while
+the asset's severity still reads `DEGRADED`. Each region counts its
+assets in that state in
+`RegionFleetSummary.configuration_discrepancy_operationally_green`,
+beside its four buckets and not as a fifth. A second count,
+`RegionFleetSummary.configuration_discrepancy_state_unknown`, says how
+many of those assets have a state that is not known, so a reader can tell
+a region with no such asset from a region whose statuses carry no state.
+**This ADR does not claim
+the four quadrants are rendered distinctly today. Three of four are.**
+The entry stays open until fusion sets the field, the regional
+aggregator counts it, and an operator surface renders the state. See
+[Amendment 2026-12-24](#amendment-2026-12-24--ih-2s-state-named-no-waiver-claimed)
+for why it is a field and not an enum value.
 
 `Status: open`
 
@@ -357,6 +378,92 @@ which browser tab is the pilot site. The claim becomes checkable only
 when presentation is tier-parameterized; recorded now so the
 parameterization work inherits the requirement rather than discovering
 it.
+
+## Amendment 2026-12-24 — IH-2's state named, no waiver claimed
+
+IH-2 above proposed an `OPERATING_WITH_CM_WAIVER` value. Two things in
+that proposal do not hold, and this amendment corrects both.
+
+**The data holds no waiver.** The state the cap collapses into
+`DEGRADED` is "configuration red, operations green": the configuration
+status is known and is a major discrepancy or not mission capable, the
+telemetry's age was judged, and no other factor is above OK. No
+authority's waiver stands behind it. A mod that an
+authority has waived (`MOD_STATE_WAIVED`) is treated as applied, so it
+raises no discrepancy and never reaches the cap. Calling the quadrant
+"operating with a waiver" would claim a record the system does not
+have, which is the class of claim this ADR exists to stop. The state is
+named for what it is: **configuration discrepancy, operationally
+green.**
+
+**It is not a new enum value.** A new `LogisticsSeverity` value would be
+numbered above `NON_OPERATIONAL`. Overall severity is the worst of the
+factors, compared by number, so the new value would outrank every real
+severity and raise alerts. A new `ConfigurationStatus` value would make
+old readers drop the configuration factor, bucket the asset as nominal,
+or show no configuration data. None of them would crash, and each would
+understate the asset's state. An added field does neither: old readers
+skip it and keep rendering `DEGRADED`, as they do today.
+
+So the contract carries:
+
+- `AssetLogisticsStatus.configuration_discrepancy`, a
+  `ConfigurationDiscrepancyState`: `UNSPECIFIED` (not assessed; a
+  producer that predates the field leaves it unset), `NONE`,
+  `OPERATIONALLY_GREEN`, or `WITH_OTHER_FACTORS`. Severity is unchanged:
+  the asset still reads `DEGRADED`.
+  - Unknown never reads as `NONE`. Fusion sets `UNSPECIFIED` when the
+    configuration status is not known: no configuration state yet,
+    `CONFIG_STATUS_UNSPECIFIED`, or a status it does not map.
+  - It also sets `UNSPECIFIED` when the asset would be green in operation
+    but the age of its feed could not be judged: telemetry with no sample
+    time, or a capability-only asset (no telemetry, only the capability
+    feed, whose age is not judged).
+  - `NONE` means the status is known and raises no factor: in compliance,
+    or a minor discrepancy.
+  - `OPERATIONALLY_GREEN` means three things are judged: the
+    configuration status is known and raises the configuration factor,
+    the telemetry's age was judged, and no other factor is above OK. A
+    single reading that is missing, such as fuel, raises no factor, so it
+    does not block this state, as it does not raise the severity.
+- `RegionFleetSummary.configuration_discrepancy_operationally_green`, an
+  optional count of the region's assets in that state. It is counted
+  beside the four buckets, not as a fifth: each counted asset stays in
+  its bucket, and `asset_count` is unchanged. Unset means "not counted",
+  as distinct from zero. A limit: the count reads 0 both when no asset
+  is in that state and when the statuses carry no state at all, from a
+  fusion that predates the state or one that could not judge it. The
+  count alone cannot tell those two apart.
+- `RegionFleetSummary.configuration_discrepancy_state_unknown`, an
+  optional count of the bucketed assets whose state is not known: the
+  status carries `UNSPECIFIED`, no logistics status has arrived, or the
+  value is one the aggregator does not know. A decommissioned asset is
+  counted when its state is not known. It is counted beside the buckets,
+  not as a fifth, and `asset_count` is unchanged. It is the count that
+  tells the two zeros above apart: both counts 0 means every state is
+  known and none is operationally green; the first 0 and this above 0
+  means some states are not known.
+
+`LogisticsSeverity` and `ConfigurationStatus` gain no value.
+
+The cap is computed in two places: fusion's configuration evaluator, at
+the maintainer tier, and the regional aggregator's configuration bucket.
+Both have to set or count the state by the same rule, or the two tiers
+will disagree about the same asset again. That is the drift the
+2026-07-14 cap fixed. The region fleet summary's own comment had kept
+the pre-cap mapping (not mission capable to non-operational, major to
+critical). It now states the cap the aggregator applies.
+
+**Not decided here: a real waiver.** An authority waives a discrepancy
+and the asset is operated under it, with who waived what and until when
+on record. That needs a waiver input the system does not have. It would
+also change the compliance rule, so that a waived mod makes a waived
+discrepancy instead of reading as compliant. It is its own decision,
+later, and nothing in this amendment assumes its shape.
+
+IH-2 stays open. It closes when fusion sets the field, the regional
+aggregator counts it, and an operator surface renders the state
+distinctly from plain `DEGRADED`.
 
 ## Consequences
 
