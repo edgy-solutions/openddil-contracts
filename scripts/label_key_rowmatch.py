@@ -160,9 +160,11 @@ class Store:
     def __init__(self, context: str, namespace: str, pod: str, database: str,
                  user: str, run=default_run):
         self.pod, self.run = pod, run
+        # -q: without it psql prints the read-only SET's command tag ("SET")
+        # ahead of the query's rows; -tA alone does not suppress it.
         self.argv = ["kubectl", "--context", context, "-n", namespace, "exec", pod,
                      "--", "psql", "-U", user, "-d", database,
-                     "-v", "ON_ERROR_STOP=1", "-tA", "-F", "\t"]
+                     "-v", "ON_ERROR_STOP=1", "-q", "-tA", "-F", "\t"]
 
     def psql(self, sql: str) -> str:
         head = sql.lstrip().split(None, 1)[0].upper() if sql.strip() else ""
