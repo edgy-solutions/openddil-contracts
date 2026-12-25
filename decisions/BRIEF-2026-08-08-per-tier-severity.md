@@ -94,6 +94,18 @@ Read `workflows/asset_logistics.py` end to end. Two features, not many.
 | Sagas / compensation / multi-step workflow | **No** | none present | n/a |
 | Exactly-once & retry semantics | Implicit | handlers are latest-value writes, effectively idempotent | Low risk |
 
+> **Correction, 2026-12-25.** The last row of the table above says more than
+> the code gives. Delivery to these handlers is at least once: the engine
+> replays one invocation's journal after a crash, but it does not remove an
+> event that a sender sends again, because no subscription sets an
+> idempotency key. A latest-value write makes such a repeat harmless, with
+> one limit: an old record that arrives late overwrites a newer value until
+> the next record arrives. The workflow has since gained a count of rounds
+> expended, which is not a latest-value write; a list of counted event ids
+> covers a repeat there, up to 4,096 events per launcher. So "effectively
+> idempotent" is something to show handler by handler, not something the
+> engine provides.
+
 **Verifying the chart's "VO state is load-bearing" claim: it is
 overstated.** The state is a cache of latest inputs, and **3 of the 5
 input topics are compacted** (`telemetry-latest-state`, `asset-cm-state`,

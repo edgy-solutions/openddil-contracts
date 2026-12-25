@@ -24,9 +24,11 @@ import "google/protobuf/timestamp.proto";
 //   3. Restate handler consumes and applies the allocation to Postgres.
 //   4. ElectricSQL syncs the updated inventory_items row back to all Edge nodes.
 //
-// Idempotency: The event_id (in the CloudEvent envelope) ensures exactly-once
-// processing by Restate, even if the same event is flushed multiple times
-// after intermittent connectivity.
+// Idempotency: delivery is at least once. The same event can be flushed more
+// than once after intermittent connectivity, and it then arrives more than
+// once. Consumers should key on the event_id (in the CloudEvent envelope) so
+// that a repeat does no harm. The only handler of this event is in the
+// openddil-hq repository, which is superseded.
 message ItemAllocatedEvent {
   // Unique identifier for this specific event (UUID v4).
   // Used for idempotency checks at the HQ processor.
