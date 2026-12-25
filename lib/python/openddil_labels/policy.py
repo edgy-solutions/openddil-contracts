@@ -3,6 +3,11 @@
 Every problem is collected and reported by member path and reason. No vocabulary
 value or nation value is ever echoed in a message.
 
+A policy file's widen_roles member is kept beside the declaration and is not
+part of what the policy id covers. A consumer therefore builds the set of
+policies it holds with held_policies(), which refuses two files that declare one
+policy id with different widen roles, and passes that mapping to the door.
+
 Usage: python -m openddil_labels.policy check <path>
 """
 
@@ -33,6 +38,7 @@ EXPORT_DIMENSIONS_REFUSED = "export_dimensions_refused"
 DECLARATION_UNOWNED = "declaration_unowned"
 DIMENSION_NAME_INVALID = "dimension_name_invalid"
 DIMENSION_TYPE_INVALID = "dimension_type_invalid"
+WIDEN_ROLES_DIFFER_UNDER_ONE_ID = "widen_roles_differ_under_one_id"
 
 _POLICY_MEMBERS = (
     "id",
@@ -381,6 +387,36 @@ def load_policy(path):
     except Exception:
         raise PolicyError([Problem("(file)", FILE_MALFORMED, "file is not valid YAML or repeats a mapping key")])
     return policy_from_data(data)
+
+
+def _roles_key(p):
+    return {k: frozenset(v) for k, v in p.widen_roles.items()}
+
+
+def held_policies(policies):
+    """Map policy id to Policy. Of several with one id the first is kept, but
+    if their widen_roles differ (role order ignored) raise PolicyError with one
+    problem per such id."""
+    held = {}
+    clashed = []
+    for p in policies:
+        first = held.get(p.policy_id)
+        if first is None:
+            held[p.policy_id] = p
+        elif _roles_key(first) != _roles_key(p) and p.policy_id not in clashed:
+            clashed.append(p.policy_id)
+    if clashed:
+        raise PolicyError(
+            [
+                Problem(
+                    "policy[%s].widen_roles" % pid,
+                    WIDEN_ROLES_DIFFER_UNDER_ONE_ID,
+                    "two files declare this id with different widen roles",
+                )
+                for pid in clashed
+            ]
+        )
+    return held
 
 
 def main(argv):

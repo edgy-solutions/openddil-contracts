@@ -356,3 +356,76 @@ def test_holder_widen_roles_does_not_change_the_policy_id():
     plain = load_policy(EXAMPLE)
     with_it = policy_from_data(mut(_holder(1, ["rights-steward"])))
     assert plain.policy_id == with_it.policy_id
+
+
+# held_policies: one policy id, one set of widen roles.
+
+
+def _with_roles(roles, pid=None):
+    d = base()
+    d["policy"]["dimensions"][1]["widen_roles"] = list(roles)
+    if pid is not None:
+        d["policy"]["id"] = pid
+    return policy_from_data(d)
+
+
+def _pair(a, b):
+    p, q = _with_roles(a), _with_roles(b)
+    assert p.policy_id == q.policy_id
+    return p, q
+
+
+def _held_err(items):
+    with pytest.raises(PolicyError) as ei:
+        pol.held_policies(items)
+    return ei.value
+
+
+def test_held_clash_refused():
+    p, q = _pair(["supervisor"], ["auditor"])
+    err = _held_err([p, q])
+    assert len(err.problems) == 1
+    pr = err.problems[0]
+    assert pr.reason == pol.WIDEN_ROLES_DIFFER_UNDER_ONE_ID
+    assert p.policy_id in pr.member
+    assert "supervisor" not in str(err) and "auditor" not in str(err)
+
+
+def test_held_equal_roles_keep_first():
+    p, q = _pair(["supervisor"], ["supervisor"])
+    assert pol.held_policies([p, q])[p.policy_id] is p
+
+
+def test_held_role_order_ignored():
+    p, q = _pair(["a", "b"], ["b", "a"])
+    held = pol.held_policies([p, q])
+    assert len(held) == 1 and held[p.policy_id] is p
+
+
+def test_held_different_ids_both():
+    p = _with_roles(["supervisor"])
+    q = _with_roles(["auditor"], pid="urn:oid:1.3.6.1.4.1.32473.3")
+    assert p.policy_id != q.policy_id
+    assert pol.held_policies([p, q]) == {p.policy_id: p, q.policy_id: q}
+
+
+def test_held_empty():
+    assert pol.held_policies([]) == {}
+    assert pol.held_policies(iter(())) == {}
+
+
+def test_held_three_one_problem():
+    p, q = _pair(["a"], ["b"])
+    r = _with_roles(["a"])
+    err = _held_err([p, r, q])
+    assert len(err.problems) == 1
+
+
+def test_held_two_ids_two_problems():
+    other = "urn:oid:1.3.6.1.4.1.32473.3"
+    p, q = _pair(["a"], ["b"])
+    r, s = _with_roles(["a"], pid=other), _with_roles(["b"], pid=other)
+    assert r.policy_id == s.policy_id != p.policy_id
+    err = _held_err([p, r, q, s])
+    assert len(err.problems) == 2
+    assert {x.member for x in err.problems} == {"policy[%s].widen_roles" % i for i in (p.policy_id, other)}
