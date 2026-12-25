@@ -101,7 +101,13 @@ The projector copies the label as it receives it (`openddil-projector/src/handle
 - **Copy one input's label:**
   - fusion (`openddil-logistics-fusion-service/src/workflows/asset_logistics.py:171-192`, `:967-969`);
   - the edge agents (`openddil-tactical-agents/edge/faust_edge.py`; `edge/algorithm_runtime/outputs.py:110-111`).
-- **Sticky label:** CM state takes the label of the latest event that states one. An event that omits it clears nothing (`openddil-cm-service/src/events/asset_cm.py:196-205`).
+- **Sticky label:** CM state takes the label of the latest event that states one. An event that omits it clears nothing while the asset's nation stays the same (`openddil-cm-service/src/events/asset_cm.py:196-205`).
+  - **Amended 2026-12-25, ruled by the project owner.** This line read "An event that omits it clears nothing", with no condition. The owner's rule of 2026-12-05 for the label body that CM state holds beside the nation is narrower, and it stands:
+    - the same nation arriving with no body keeps the body held, so one thin event cannot strip it;
+    - a different nation replaces the nation, the release list and the body together, whether or not the event states a body, so a nation change that states no body clears the held one;
+    - a body that arrives always replaces the held one.
+  - **What follows from it.** A fault that opens and is labelled under one nation, and closes after a nation change that stated no body, leaves as a closed episode under the new nation with no label. A body stamped under one nation is never carried onto a record of another.
+  - The cited lines hold the nation and the release list only. The body is carried by a cm-service change that is not on that repository's default branch at this date; the rule above is the one it is held to.
 - **The regional rollup partitions instead of intersecting.**
   - `openddil-tactical-agents/regional/aggregator_app.py:591-607` (`_effective_audience`) and `:633-656` (`_partition_by_audience`) group contributors by effective audience and emit one row per class.
   - Its docstring reads: "fourteen contributors in three classes … whose intersection is EMPTY … each class becomes an ORDINARY LABELLED ROW whose releasable_to IS its class."
